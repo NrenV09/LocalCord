@@ -1,0 +1,4754 @@
+/* ==========================================================================
+   Localcord — Zero-Dependency Offline LAN Client + WebRTC P2P + UI Demo Mode
+   Pure ES6+ Vanilla JavaScript — Zero external libraries, zero CDN requests.
+   ========================================================================== */
+
+(() => {
+  "use strict";
+
+  const PALETTE = [
+    "#5865F2", "#23A55A", "#EB459E", "#F0B232",
+    "#3B82F6", "#10B981", "#F97316", "#8B5CF6", "#EF4444"
+  ];
+
+  const EMOJIS = [
+    ["👍", "thumbs up ok yes"], ["❤️", "heart love"], ["😂", "laugh lol joy"],
+    ["🔥", "fire lit hot"], ["🎉", "party celebrate tada"], ["🚀", "rocket launch"],
+    ["👏", "clap applause"], ["🙌", "hands celebrate"], ["😍", "heart eyes love"],
+    ["🤔", "think hmm"], ["😮", "wow surprised"], ["😢", "sad cry"],
+    ["😎", "cool sunglasses"], ["🤯", "mind blown"], ["💯", "100 perfect"],
+    ["✨", "sparkles magic"], ["⚡", "lightning fast"], ["🎯", "target bullseye"],
+    ["✅", "check done"], ["❌", "cross no"], ["👀", "eyes looking"],
+    ["🙏", "please thanks"], ["💪", "strong muscle"], ["🤝", "handshake deal"],
+    ["🧠", "brain smart"], ["💻", "laptop code"], ["📱", "phone ipad"],
+    ["🎮", "game controller"], ["🎵", "music note"], ["🎧", "headphones audio"],
+    ["📸", "camera photo"], ["🎬", "video movie"], ["🍕", "pizza food"],
+    ["☕", "coffee cafe"], ["🍜", "ramen noodles"], ["🌮", "taco food"],
+    ["🍩", "donut sweet"], ["🌟", "star glow"], ["🌈", "rainbow"],
+    ["🛠️", "tools build"], ["🔒", "lock secure"], ["📦", "package box"]
+  ];
+
+  const state = {
+    demoMode: false,
+    demoBannerDismissed: false,
+    user: null,
+    servers: [],
+    channels: [],
+    dms: [],
+    friends: [],
+    allUsers: [],
+    unread: {},
+    discoverServers: [],
+    activeMembers: [],
+    activeServerRequests: [],
+    activeServerCallRequests: [],
+    messages: [],
+
+    activeView: "chat",          // 'chat' | 'friends' | 'discover'
+    activeServerId: null,        // null when in Home / DM
+    activeChannelId: null,       // channel or DM id
+    activeFriendsTab: "online",
+
+    collapsedCategories: new Set(),
+    membersVisible: true,
+    soundEnabled: true,
+    searchQuery: "",
+    isSearching: false,
+
+    replyingTo: null,
+    pendingAttachment: null,
+    editingMsgId: null,
+    emojiTarget: null,
+    typingUsers: {},
+    lastTypingSent: 0,
+    sse: null,
+
+    // Direct P2P WebRTC state (zero server media relay)
+    rtc: {
+      channelId: null,
+      title: "",
+      isDm: false,
+      dmPeerId: null,
+      expanded: false,
+      muted: false,
+      videoOn: false,
+      deafened: false,
+      facingMode: "user",
+      localStream: null,
+      peers: {},         // userId -> { info, pc, stream, iceQueue, speaking, audioCtx, vadTimer }
+      rooms: {},         // channelId(str) -> [peerInfo, ...]
+      incomingCall: null,
+      pendingCallPermReq: null,
+      vadTimer: null,
+      demoSpeakTimer: null,
+      audioCtx: null,
+      localAnalyser: null,
+      localSpeaking: false,
+    },
+
+    // Pre-Call Server + Browser Permission Modal State
+    callPerm: {
+      open: false,
+      channelId: null,
+      serverId: null,
+      title: "",
+      isDm: false,
+      dmPeerId: null,
+      preferredVideo: false,
+      previewStream: null,
+      previewCtx: null,
+      previewTimer: null,
+      micGranted: false,
+      camGranted: false,
+      serverRequested: false,
+    },
+
+    selectedServerColor: "#5865F2",
+    selectedAvatarColor: "#5865F2",
+    selectedBannerColor: "#5865F2",
+  };
+
+  let demoNextId = 9000;
+  const demoStore = {
+    messagesByChannel: {},
+    membersByServer: {},
+    requestsByServer: {},
+    callRequestsByServer: {},
+    discover: [],
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  // =========================================================================
+  // SECURITY, FORMAT & SVG HELPERS
+  // =========================================================================
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function escapeAttr(str) {
+    return escapeHtml(str).replace(/`/g, "&#96;");
+  }
+
+  function escapeJsAttr(str) {
+    return escapeAttr(JSON.stringify(String(str ?? "")));
+  }
+
+  function isSafeMediaUrl(url) {
+    const s = String(url ?? "").trim();
+    return (
+      s.startsWith("/api/files/") ||
+      s.startsWith("blob:") ||
+      s.startsWith("data:image/") ||
+      s.startsWith("data:audio/") ||
+      s.startsWith("data:video/") ||
+      s.startsWith("data:text/") ||
+      s.startsWith("data:application/")
+    );
+  }
+
+  function displayNameOf(u) {
+    if (!u) return "User";
+    return u.display_name || u.peer_display_name || u.username || u.peer_username || "User";
+  }
+
+  function handleOf(u) {
+    if (!u) return "@user";
+    const uname = u.username || u.peer_username || "user";
+    return `@${uname}`;
+  }
+
+  function initials(name) {
+    const parts = String(name || "LC").trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return String(name || "LC").slice(0, 2).toUpperCase();
+  }
+
+  function formatTime(ts) {
+    const d = new Date(ts * 1000);
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function formatDateHeader(ts) {
+    const d = new Date(ts * 1000);
+    return d.toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" });
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  }
+
+  function statusSvg(status) {
+    switch (status) {
+      case "online":
+        return `<svg viewBox="0 0 16 16" width="100%" height="100%"><circle cx="8" cy="8" r="5.5" fill="#23A55A"/></svg>`;
+      case "idle":
+        return `<svg viewBox="0 0 16 16" width="100%" height="100%"><path fill="#F0B232" d="M8.9 2.6a5.5 5.5 0 1 0 4.5 8.7 4.2 4.2 0 0 1-5.8-5.8c0-1.1.4-2.1 1.3-2.9Z"/></svg>`;
+      case "dnd":
+        return `<svg viewBox="0 0 16 16" width="100%" height="100%"><circle cx="8" cy="8" r="5.5" fill="#F23F43"/><rect x="4.5" y="7" width="7" height="2" rx="1" fill="#1E1F22"/></svg>`;
+      default:
+        return `<svg viewBox="0 0 16 16" width="100%" height="100%"><circle cx="8" cy="8" r="4.5" fill="none" stroke="#80848E" stroke-width="2.4"/></svg>`;
+    }
+  }
+
+  function statusLabel(status) {
+    return { online: "Online", idle: "Idle", dnd: "Do Not Disturb", offline: "Offline" }[status] || "Offline";
+  }
+
+  function getServerById(id) {
+    return state.servers.find((s) => Number(s.id) === Number(id)) || null;
+  }
+
+  function canManageServer(srv) {
+    if (!srv || !state.user) return false;
+    return Number(srv.owner_id) === Number(state.user.id) || srv.my_role === "admin" || srv.my_role === "mod";
+  }
+
+  function isServerAdmin(srv) {
+    if (!srv || !state.user) return false;
+    return Number(srv.owner_id) === Number(state.user.id) || srv.my_role === "admin";
+  }
+
+  function playChime(type = "msg") {
+    if (!state.soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const now = ctx.currentTime;
+      if (type === "ring") {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.setValueAtTime(880, now + 0.14);
+        osc.frequency.setValueAtTime(660, now + 0.28);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.start(now);
+        osc.stop(now + 0.46);
+      } else if (type === "voice") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(680, now + 0.12);
+        gain.gain.setValueAtTime(0.07, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.start(now);
+        osc.stop(now + 0.2);
+      } else {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(587.33, now);
+        osc.frequency.setValueAtTime(880, now + 0.06);
+        gain.gain.setValueAtTime(0.055, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.start(now);
+        osc.stop(now + 0.2);
+      }
+      setTimeout(() => ctx.close().catch(() => {}), 550);
+    } catch (_) {}
+  }
+
+  function showToast(msg, kind = "info") {
+    const box = $("toast-container");
+    const el = document.createElement("div");
+    el.className = `toast-item ${kind}`;
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transform = "translateY(4px)";
+      el.style.transition = "opacity 0.2s, transform 0.2s";
+      setTimeout(() => el.remove(), 220);
+    }, 3200);
+  }
+
+  function copyText(text, toastMsg = "Copied to clipboard") {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast(toastMsg, "success")).catch(() => fallbackCopy(text, toastMsg));
+    } else {
+      fallbackCopy(text, toastMsg);
+    }
+  }
+
+  function fallbackCopy(text, toastMsg) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      showToast(toastMsg, "success");
+    } catch (_) {
+      showToast("Copy unavailable in this browser", "danger");
+    }
+    ta.remove();
+  }
+
+  // =========================================================================
+  // XSS-SAFE MARKDOWN PARSER
+  // =========================================================================
+  function renderMarkdown(raw) {
+    if (!raw) return "";
+    const codeBlocks = [];
+    let text = String(raw).replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = codeBlocks.length;
+      const safeLang = escapeHtml(lang || "code");
+      const safeCode = escapeHtml(code.replace(/\n$/, ""));
+      codeBlocks.push(
+        `<div class="code-block-wrap"><div class="code-block-head"><span>${safeLang}</span>` +
+        `<button class="code-copy-btn" type="button" data-copy-code="${idx}"><svg width="13" height="13"><use href="#icon-copy"/></svg><span>Copy</span></button></div>` +
+        `<pre><code>${safeCode}</code></pre></div>`
+      );
+      return `@@CODEBLOCK_${idx}@@`;
+    });
+
+    text = escapeHtml(text);
+
+    const inlineCodes = [];
+    text = text.replace(/`([^`\n]+)`/g, (_, code) => {
+      const idx = inlineCodes.length;
+      inlineCodes.push(`<code class="inline-code">${code}</code>`);
+      return `@@INLINECODE_${idx}@@`;
+    });
+
+    text = text.replace(/\|\|([^|]+)\|\|/g, `<span class="spoiler" data-spoiler="1">$1</span>`);
+    text = text.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+    text = text.replace(/~~([^~\n]+)~~/g, "<del>$1</del>");
+    text = text.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s.,!?:;)]|$)/g, "$1<em>$2</em>");
+    text = text.replace(/(^|[\s(])_([^_\n]+)_(?=[\s.,!?:;)]|$)/g, "$1<em>$2</em>");
+    text = text.replace(/@([a-zA-Z0-9._-]{2,24})/g, `<span class="mention-token" data-mention="$1">@$1</span>`);
+
+    const lines = text.split("\n");
+    const htmlLines = lines.map((line) => {
+      if (line.startsWith("&gt; ")) {
+        return `<div class="msg-blockquote">${line.slice(5)}</div>`;
+      }
+      return line;
+    });
+    text = htmlLines.join("<br>");
+
+    inlineCodes.forEach((html, i) => {
+      text = text.replace(`@@INLINECODE_${i}@@`, html);
+    });
+    codeBlocks.forEach((html, i) => {
+      text = text.replace(`@@CODEBLOCK_${i}@@`, html);
+    });
+    return text;
+  }
+
+  // =========================================================================
+  // THEME MANAGEMENT
+  // =========================================================================
+  function applyTheme(theme) {
+    const valid = ["dark", "amoled", "midnight", "obsidian"];
+    const chosen = valid.includes(theme) ? theme : "dark";
+    document.documentElement.setAttribute("data-theme", chosen);
+    try { localStorage.setItem("localcord_theme", chosen); } catch (_) {}
+    document.querySelectorAll(".theme-card").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.themeChoice === chosen);
+    });
+  }
+
+  // =========================================================================
+  // API WRAPPER (LIVE LAN SERVER)
+  // =========================================================================
+  async function api(path, options = {}) {
+    const opts = {
+      method: options.method || "GET",
+      credentials: "same-origin",
+      headers: { ...(options.headers || {}) },
+    };
+    if (options.body !== undefined) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(options.body);
+    }
+    const res = await fetch(path, opts);
+    let data = {};
+    try {
+      data = await res.json();
+    } catch (_) {
+      data = { error: `HTTP ${res.status}` };
+    }
+    if (!res.ok) {
+      const err = new Error(data.error || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.code = data.code || null;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  // =========================================================================
+  // NETWORKLESS DEMO MODE DATASET (100% OFFLINE LOCALCORD PREVIEW)
+  // =========================================================================
+  function makeSvgDataImage(title, subtitle, c1, c2) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">
+      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>
+      <rect width="800" height="450" fill="url(#g)"/>
+      <circle cx="670" cy="110" r="140" fill="rgba(255,255,255,0.08)"/>
+      <circle cx="130" cy="360" r="180" fill="rgba(0,0,0,0.16)"/>
+      <rect x="48" y="48" width="704" height="354" rx="22" fill="rgba(17,18,20,0.48)" stroke="rgba(255,255,255,0.16)" stroke-width="2"/>
+      <text x="90" y="195" fill="#ffffff" font-family="-apple-system,system-ui,sans-serif" font-size="38" font-weight="700">${title}</text>
+      <text x="90" y="245" fill="#dbdee1" font-family="-apple-system,system-ui,sans-serif" font-size="20">${subtitle}</text>
+      <rect x="90" y="290" width="230" height="40" rx="10" fill="rgba(88,101,242,0.88)"/>
+      <text x="115" y="316" fill="#ffffff" font-family="-apple-system,system-ui,sans-serif" font-size="16" font-weight="600">Scoped Channel Asset</text>
+    </svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  function makeTextDataUrl(text) {
+    return "data:text/plain;charset=utf-8," + encodeURIComponent(text);
+  }
+
+  function seedDemoData(customUser = null) {
+    const now = Math.floor(Date.now() / 1000);
+    const me = customUser || {
+      id: 1,
+      display_name: "Alex Rivera",
+      username: "alex_rivera",
+      discriminator: "4092",
+      avatar_color: "#5865F2",
+      banner_color: "#4752C4",
+      status: "online",
+      custom_status: "Hosting Localcord on iPad Wi-Fi",
+      bio: "Systems architect testing Localcord offline — P2P WebRTC calls, role-based access, and per-channel files.",
+      created_at: now - 86400 * 30,
+    };
+
+    const maya = {
+      id: 2, display_name: "Maya Lin", username: "maya_lin", discriminator: "1824",
+      avatar_color: "#23A55A", banner_color: "#1B7A43", status: "online",
+      custom_status: "Ready for P2P video call",
+      bio: "UI engineer focused on zero-latency offline tools.", created_at: now - 86400 * 24
+    };
+    const jordan = {
+      id: 3, display_name: "Jordan Vance", username: "jordan_v", discriminator: "7731",
+      avatar_color: "#F0B232", banner_color: "#B98112", status: "idle",
+      custom_status: "Reviewing LAN notes",
+      bio: "Backend & SQLite WAL enthusiast.", created_at: now - 86400 * 18
+    };
+    const devon = {
+      id: 4, display_name: "Devon Brooks", username: "devon_b", discriminator: "9042",
+      avatar_color: "#3B82F6", banner_color: "#1D4ED8", status: "dnd",
+      custom_status: "In Focus Session",
+      bio: "Network security & local WebRTC tester.", created_at: now - 86400 * 14
+    };
+    const priya = {
+      id: 5, display_name: "Priya Nair", username: "priya_nair", discriminator: "3105",
+      avatar_color: "#EB459E", banner_color: "#BE185D", status: "online",
+      custom_status: "Waiting for Studio HQ approval",
+      bio: "Design lead on the studio Wi-Fi.", created_at: now - 86400 * 9
+    };
+    const sam = {
+      id: 6, display_name: "Sam Chen", username: "sam_chen", discriminator: "6218",
+      avatar_color: "#10B981", banner_color: "#047857", status: "offline",
+      custom_status: "",
+      bio: "Weekend LAN party organizer.", created_at: now - 86400 * 6
+    };
+
+    state.user = me;
+    state.allUsers = [me, maya, jordan, devon, priya, sam];
+    state.friends = [
+      { ...maya, rel_status: "accepted" },
+      { ...jordan, rel_status: "accepted" },
+      { ...devon, rel_status: "accepted" },
+      { ...priya, rel_status: "pending_in" },
+    ];
+
+    state.servers = [
+      {
+        id: 101,
+        name: "Localcord Studio",
+        icon: "LS",
+        description: "Protected studio workspace — Admins & Mods approve new members and voice/video call permissions.",
+        banner_color: "#5865F2",
+        owner_id: me.id,
+        invite_code: "LC2026",
+        require_approval: 1,
+        require_call_permission: 1,
+        my_role: "admin",
+        my_can_call: 1,
+        pending_requests_count: 1,
+        pending_call_requests_count: 1,
+      },
+      {
+        id: 102,
+        name: "Wi-Fi Study Commons",
+        icon: "SC",
+        description: "Open study server with auto-join enabled; voice/video calls require Admin/Mod permission.",
+        banner_color: "#23A55A",
+        owner_id: maya.id,
+        invite_code: "OPEN99",
+        require_approval: 0,
+        require_call_permission: 1,
+        my_role: "member",
+        my_can_call: 0,
+        pending_requests_count: 0,
+        pending_call_requests_count: 0,
+      },
+    ];
+
+    state.channels = [
+      { id: 201, server_id: 101, name: "announcements", type: "announcement", category: "INFORMATION", topic: "Official Localcord Wi-Fi studio announcements" },
+      { id: 202, server_id: 101, name: "general", type: "text", category: "TEXT CHANNELS", topic: "Main studio chat — try /poll, attach unlimited encrypted files, or check Channel Files" },
+      { id: 203, server_id: 101, name: "design-critique", type: "text", category: "TEXT CHANNELS", topic: "Private channel assets & screenshots" },
+      { id: 204, server_id: 101, name: "Studio Voice & Video", type: "voice", category: "VOICE CHANNELS", topic: "Direct Wi-Fi P2P WebRTC audio & video room" },
+      { id: 205, server_id: 102, name: "study-lounge", type: "text", category: "TEXT CHANNELS", topic: "Open auto-join study notes & polls" },
+      { id: 206, server_id: 102, name: "Quiet Focus Room", type: "voice", category: "VOICE CHANNELS", topic: "Requires Admin/Mod call permission before connecting" },
+    ];
+
+    state.dms = [
+      {
+        id: 301, type: "dm", peer_id: maya.id, peer_display_name: maya.display_name,
+        peer_username: maya.username, peer_discriminator: maya.discriminator,
+        peer_avatar_color: maya.avatar_color, peer_banner_color: maya.banner_color,
+        peer_status: maya.status, peer_custom_status: maya.custom_status, peer_bio: maya.bio,
+      },
+      {
+        id: 302, type: "dm", peer_id: jordan.id, peer_display_name: jordan.display_name,
+        peer_username: jordan.username, peer_discriminator: jordan.discriminator,
+        peer_avatar_color: jordan.avatar_color, peer_banner_color: jordan.banner_color,
+        peer_status: jordan.status, peer_custom_status: jordan.custom_status, peer_bio: jordan.bio,
+      },
+    ];
+
+    demoStore.membersByServer = {
+      101: [
+        { ...me, role: "admin", can_call: 1, is_owner: true },
+        { ...maya, role: "mod", can_call: 1, is_owner: false },
+        { ...jordan, role: "member", can_call: 0, is_owner: false },
+        { ...devon, role: "member", can_call: 1, is_owner: false },
+      ],
+      102: [
+        { ...maya, role: "admin", can_call: 1, is_owner: true },
+        { ...me, role: "member", can_call: 0, is_owner: false },
+        { ...sam, role: "member", can_call: 0, is_owner: false },
+      ],
+    };
+
+    demoStore.requestsByServer = {
+      101: [
+        {
+          server_id: 101, user_id: priya.id, status: "pending", created_at: now - 420,
+          display_name: priya.display_name, username: priya.username,
+          discriminator: priya.discriminator, avatar_color: priya.avatar_color, user_status: priya.status,
+        },
+      ],
+      102: [],
+    };
+
+    demoStore.callRequestsByServer = {
+      101: [
+        {
+          server_id: 101, user_id: jordan.id, channel_id: 204, call_type: "video", status: "pending", created_at: now - 160,
+          display_name: jordan.display_name, username: jordan.username,
+          discriminator: jordan.discriminator, avatar_color: jordan.avatar_color, user_status: jordan.status,
+        },
+      ],
+      102: [],
+    };
+
+    // ALL created servers shown on Discover LAN Servers
+    demoStore.discover = [
+      {
+        id: 101, name: "Localcord Studio", icon: "LS",
+        description: "Protected studio workspace — Admins & Mods approve new members.",
+        banner_color: "#5865F2", invite_code: "LC2026", require_approval: 1,
+        owner_display_name: me.display_name, owner_username: me.username,
+        member_count: 4, joined: 1, pending_request: 0,
+      },
+      {
+        id: 102, name: "Wi-Fi Study Commons", icon: "SC",
+        description: "Open study server with auto-join enabled for everyone on LAN.",
+        banner_color: "#23A55A", invite_code: "OPEN99", require_approval: 0,
+        owner_display_name: maya.display_name, owner_username: maya.username,
+        member_count: 3, joined: 1, pending_request: 0,
+      },
+      {
+        id: 103, name: "Weekend LAN Arcade", icon: "LA",
+        description: "Auto-join is ON (approval turned off) — hop straight into tournaments & voice rooms.",
+        banner_color: "#F97316", invite_code: "PLAY24", require_approval: 0,
+        owner_display_name: sam.display_name, owner_username: sam.username,
+        member_count: 5, joined: 0, pending_request: 0,
+      },
+      {
+        id: 104, name: "Hardware Lab Ops", icon: "HL",
+        description: "Restricted engineering server — requires Admin or Mod approval to enter.",
+        banner_color: "#EB459E", invite_code: "LAB404", require_approval: 1,
+        owner_display_name: devon.display_name, owner_username: devon.username,
+        member_count: 2, joined: 0, pending_request: 0,
+      },
+    ];
+
+    const demoArchImg = makeSvgDataImage("Localcord P2P Architecture", "Zero-server-relay WebRTC audio/video over Wi-Fi", "#4752C4", "#111827");
+    const demoDmChecklist = makeTextDataUrl("Localcord Private DM Checklist\n- P2P WebRTC calls tested\n- Scoped file download verified\n- Approval toggle tested\n");
+
+    demoStore.messagesByChannel = {
+      201: [
+        {
+          id: 5001, channel_id: 201, user_id: me.id, display_name: me.display_name, username: me.username,
+          discriminator: me.discriminator, avatar_color: me.avatar_color, pinned: 1, edited: 0, created_at: now - 7200,
+          content: "Welcome to **Localcord Studio**! Global file sharing is disabled — every file uploaded inside a channel or DM is **strictly private** to that conversation.\n> Open **Server Settings & Access** in the top-left server menu to approve **Priya Nair**'s join request or toggle auto-join.",
+          reactions: [{ user_id: maya.id, emoji: "🔥" }, { user_id: jordan.id, emoji: "✅" }],
+          poll: null, reply_preview: null, attachment: null,
+        },
+      ],
+      202: [
+        {
+          id: 5010, channel_id: 202, user_id: maya.id, display_name: maya.display_name, username: maya.username,
+          discriminator: maya.discriminator, avatar_color: maya.avatar_color, pinned: 1, edited: 0, created_at: now - 3200,
+          content: "Uploaded the **Localcord P2P topology** diagram right here in `#general`. Notice the direct **Download** button attached only to this channel (and in the paperclip button up top)!",
+          reactions: [{ user_id: me.id, emoji: "🚀" }, { user_id: devon.id, emoji: "👍" }],
+          poll: null, reply_preview: null,
+          attachment: {
+            id: 7001, filename: "localcord-p2p-topology.svg", filesize: 4280,
+            filetype: "image/svg+xml", url: demoArchImg, download_url: demoArchImg,
+            uploader_id: maya.id, display_name: maya.display_name, created_at: now - 3200,
+          },
+        },
+        {
+          id: 5011, channel_id: 202, user_id: jordan.id, display_name: jordan.display_name, username: jordan.username,
+          discriminator: jordan.discriminator, avatar_color: jordan.avatar_color, pinned: 0, edited: 1, created_at: now - 2100,
+          content: "Confirmed zero server CPU load during P2P calls because `RTCPeerConnection({ iceServers: [] })` routes media directly device-to-device on Wi-Fi:\n```js\nconst pc = new RTCPeerConnection({ iceServers: [] });\n```",
+          reactions: [{ user_id: maya.id, emoji: "⚡" }],
+          poll: null,
+          reply_preview: { id: 5010, display_name: maya.display_name, username: maya.username, avatar_color: maya.avatar_color, content: "Uploaded the Localcord P2P topology diagram right here in #general." },
+          attachment: null,
+        },
+        {
+          id: 5012, channel_id: 202, user_id: devon.id, display_name: devon.display_name, username: devon.username,
+          discriminator: devon.discriminator, avatar_color: devon.avatar_color, pinned: 0, edited: 0, created_at: now - 900,
+          content: `Hey @${me.username} — click **Studio Voice & Video** on the left to test the P2P call stage, or vote below:`,
+          reactions: [],
+          poll: {
+            id: 801, message_id: 5012, question: "Which Localcord server setting should be default?",
+            options: ["Require Admin/Mod Approval", "Open Auto-Join on LAN", "Invite Code Only"],
+            votes: { "0": [me.id, maya.id], "1": [jordan.id], "2": [devon.id] },
+            closed: 0,
+          },
+          reply_preview: null, attachment: null,
+        },
+      ],
+      203: [
+        {
+          id: 5020, channel_id: 203, user_id: maya.id, display_name: maya.display_name, username: maya.username,
+          discriminator: maya.discriminator, avatar_color: maya.avatar_color, pinned: 0, edited: 0, created_at: now - 1400,
+          content: "Try switching between **Classic Dark**, **AMOLED Pitch Black**, **Midnight Indigo**, and **Obsidian Emerald** in User Settings!",
+          reactions: [{ user_id: me.id, emoji: "✨" }], poll: null, reply_preview: null, attachment: null,
+        },
+      ],
+      205: [
+        {
+          id: 5030, channel_id: 205, user_id: maya.id, display_name: maya.display_name, username: maya.username,
+          discriminator: maya.discriminator, avatar_color: maya.avatar_color, pinned: 0, edited: 0, created_at: now - 1600,
+          content: "This server has **Require Approval** turned **OFF**, so anyone on Discover LAN Servers joins automatically.",
+          reactions: [], poll: null, reply_preview: null, attachment: null,
+        },
+      ],
+      301: [
+        {
+          id: 5040, channel_id: 301, user_id: maya.id, display_name: maya.display_name, username: maya.username,
+          discriminator: maya.discriminator, avatar_color: maya.avatar_color, pinned: 0, edited: 0, created_at: now - 1800,
+          content: "Hey! Sending our private release checklist here in DM — only the two of us can download it. Hit the phone or video button in the header to test a direct P2P call!",
+          reactions: [{ user_id: me.id, emoji: "🙌" }], poll: null, reply_preview: null,
+          attachment: {
+            id: 7002, filename: "dm-private-checklist.txt", filesize: 138,
+            filetype: "text/plain", url: demoDmChecklist, download_url: demoDmChecklist,
+            uploader_id: maya.id, display_name: maya.display_name, created_at: now - 1800,
+          },
+        },
+      ],
+      302: [
+        {
+          id: 5041, channel_id: 302, user_id: jordan.id, display_name: jordan.display_name, username: jordan.username,
+          discriminator: jordan.discriminator, avatar_color: jordan.avatar_color, pinned: 0, edited: 0, created_at: now - 4200,
+          content: "SQLite WAL + per-channel attachment permissions are running super smooth on iPad.",
+          reactions: [], poll: null, reply_preview: null, attachment: null,
+        },
+      ],
+    };
+
+    state.unread = { "203": 1, "301": 1 };
+    state.rtc.rooms = {
+      "204": [
+        { id: maya.id, display_name: maya.display_name, username: maya.username, avatar_color: maya.avatar_color, muted: false, video: false },
+      ],
+    };
+    state.discoverServers = demoStore.discover;
+  }
+
+  function enterDemoMode(customUser = null) {
+    leaveRtcCall(true);
+    state.demoMode = true;
+    state.demoBannerDismissed = false;
+    if (state.sse) {
+      state.sse.close();
+      state.sse = null;
+    }
+    seedDemoData(customUser);
+    $("auth-screen").classList.add("hidden");
+    $("app-shell").classList.remove("hidden");
+    updateDemoIndicators();
+    renderAll();
+    selectServer(101);
+    selectChannel(202);
+    showToast("Localcord Networkless UI Demo Mode active", "success");
+  }
+
+  function updateDemoIndicators() {
+    $("demo-mode-strip").classList.toggle("hidden", !state.demoMode || state.demoBannerDismissed);
+    $("runtime-mode-label").textContent = state.demoMode ? "Offline UI Demo Mode (Zero Network)" : "Live Localcord LAN Server";
+    $("btn-settings-toggle-demo").textContent = state.demoMode ? "Exit Demo to Auth Screen" : "Switch to UI Demo Mode";
+    $("btn-settings-reset-demo").classList.toggle("hidden", !state.demoMode);
+  }
+
+  // =========================================================================
+  // BOOTSTRAP & SSE (LIVE LAN MODE)
+  // =========================================================================
+  async function boot() {
+    applyTheme(localStorage.getItem("localcord_theme") || "dark");
+    initColorSwatches();
+    renderEmojiGrid("");
+    bindEvents();
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("demo") === "1" || window.location.protocol === "file:") {
+      enterDemoMode();
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/me", { credentials: "same-origin" });
+      const contentType = res.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) {
+        throw new Error("Non-API static preview");
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (data.authenticated) {
+          state.demoMode = false;
+          await loadLiveWorkspace();
+          return;
+        }
+      }
+      showAuthScreen(false);
+    } catch (_) {
+      // Static preview or opened directly without server.py -> launch seamless offline UI demo
+      enterDemoMode();
+    }
+  }
+
+  function showAuthScreen(offlineHint = false) {
+    leaveRtcCall(true);
+    $("app-shell").classList.add("hidden");
+    $("auth-screen").classList.remove("hidden");
+    $("auth-offline-notice").classList.toggle("hidden", !offlineHint);
+    setAuthTab("login");
+  }
+
+  function setAuthTab(mode) {
+    const isReg = mode === "register";
+    $("tab-login").classList.toggle("active", !isReg);
+    $("tab-register").classList.toggle("active", isReg);
+    $("tab-login").setAttribute("aria-selected", String(!isReg));
+    $("tab-register").setAttribute("aria-selected", String(isReg));
+    $("login-form").classList.toggle("hidden", isReg);
+    $("register-form").classList.toggle("hidden", !isReg);
+    $("auth-card").classList.toggle("is-register", isReg);
+    $("login-error").classList.add("hidden");
+    $("register-error").classList.add("hidden");
+  }
+
+  async function loadLiveWorkspace() {
+    const data = await api("/api/bootstrap");
+    state.user = data.user;
+    state.servers = data.servers || [];
+    state.channels = data.channels || [];
+    state.dms = data.dms || [];
+    state.friends = data.friends || [];
+    state.allUsers = data.all_users || [];
+    state.unread = data.unread || {};
+    state.rtc.rooms = data.rtc_rooms || {};
+
+    $("auth-screen").classList.add("hidden");
+    $("app-shell").classList.remove("hidden");
+    updateDemoIndicators();
+    renderAll();
+
+    if (state.servers.length > 0) {
+      const targetSrv = getServerById(state.activeServerId) || state.servers[0];
+      await selectServer(targetSrv.id);
+    } else {
+      selectHome("friends");
+    }
+    connectSSE();
+  }
+
+  function connectSSE() {
+    if (state.demoMode) return;
+    if (state.sse) state.sse.close();
+    const es = new EventSource("/api/events");
+    state.sse = es;
+
+    es.addEventListener("message_create", (e) => {
+      const { message } = JSON.parse(e.data);
+      if (state.activeView === "chat" && Number(state.activeChannelId) === Number(message.channel_id) && !state.isSearching) {
+        if (!state.messages.some((m) => m.id === message.id)) {
+          state.messages.push(message);
+          renderMessages(true);
+          markChannelRead(message.channel_id, message.id);
+        }
+      } else if (message.user_id !== state.user.id) {
+        const key = String(message.channel_id);
+        state.unread[key] = (state.unread[key] || 0) + 1;
+        renderGuildRail();
+        renderSidebar();
+      }
+      if (message.user_id !== state.user.id) playChime("msg");
+    });
+
+    es.addEventListener("message_edit", (e) => {
+      const d = JSON.parse(e.data);
+      const m = state.messages.find((x) => x.id === d.message_id);
+      if (m) {
+        m.content = d.content;
+        m.edited = 1;
+        renderMessages(false);
+      }
+    });
+
+    es.addEventListener("message_delete", (e) => {
+      const d = JSON.parse(e.data);
+      const before = state.messages.length;
+      state.messages = state.messages.filter((x) => x.id !== d.message_id);
+      if (state.messages.length !== before) renderMessages(false);
+    });
+
+    es.addEventListener("message_pin", (e) => {
+      const d = JSON.parse(e.data);
+      const m = state.messages.find((x) => x.id === d.message_id);
+      if (m) {
+        m.pinned = d.pinned;
+        renderMessages(false);
+      }
+    });
+
+    es.addEventListener("message_reaction", (e) => {
+      const d = JSON.parse(e.data);
+      const m = state.messages.find((x) => x.id === d.message_id);
+      if (m) {
+        m.reactions = d.reactions;
+        renderMessages(false);
+      }
+    });
+
+    es.addEventListener("poll_update", (e) => {
+      const { poll } = JSON.parse(e.data);
+      const m = state.messages.find((x) => x.id === poll.message_id);
+      if (m) {
+        m.poll = poll;
+        renderMessages(false);
+      }
+    });
+
+    es.addEventListener("typing_start", (e) => {
+      const d = JSON.parse(e.data);
+      if (Number(d.channel_id) !== Number(state.activeChannelId)) return;
+      state.typingUsers[d.user_id] = { name: d.display_name || d.username, expires: Date.now() + 3500 };
+      renderTypingIndicator();
+    });
+
+    es.addEventListener("presence_update", (e) => {
+      const d = JSON.parse(e.data);
+      const patch = (u) => {
+        if (d.display_name) u.display_name = d.display_name;
+        if (d.status) u.status = d.status;
+        if (d.custom_status !== undefined) u.custom_status = d.custom_status;
+        if (d.bio !== undefined) u.bio = d.bio;
+        if (d.avatar_color) u.avatar_color = d.avatar_color;
+        if (d.banner_color) u.banner_color = d.banner_color;
+      };
+      if (state.user && state.user.id === d.user_id) patch(state.user);
+      state.allUsers.filter((u) => u.id === d.user_id).forEach(patch);
+      state.friends.filter((u) => u.id === d.user_id).forEach(patch);
+      state.activeMembers.filter((u) => u.id === d.user_id).forEach(patch);
+      state.dms.filter((dm) => dm.peer_id === d.user_id).forEach((dm) => {
+        if (d.display_name) dm.peer_display_name = d.display_name;
+        if (d.status) dm.peer_status = d.status;
+        if (d.custom_status !== undefined) dm.peer_custom_status = d.custom_status;
+        if (d.avatar_color) dm.peer_avatar_color = d.avatar_color;
+      });
+      renderUserDock();
+      renderSidebar();
+      renderMembersList();
+      if (state.activeView === "friends") renderFriendsView();
+    });
+
+    es.addEventListener("channel_created", (e) => {
+      const { channel } = JSON.parse(e.data);
+      if (!state.channels.some((c) => c.id === channel.id)) {
+        state.channels.push(channel);
+        renderSidebar();
+      }
+    });
+
+    es.addEventListener("channel_deleted", (e) => {
+      const { channel_id } = JSON.parse(e.data);
+      state.channels = state.channels.filter((c) => c.id !== channel_id);
+      if (Number(state.activeChannelId) === Number(channel_id)) {
+        const fallback = state.channels.find((c) => c.server_id === state.activeServerId && c.type !== "voice");
+        if (fallback) selectChannel(fallback.id);
+      }
+      renderSidebar();
+    });
+
+    es.addEventListener("friends_update", () => refreshBootstrapSilent());
+    es.addEventListener("servers_directory_update", () => {
+      if (state.activeView === "discover") loadDiscoverServers();
+    });
+
+    es.addEventListener("server_updated", (e) => {
+      const d = JSON.parse(e.data);
+      const srv = getServerById(d.server_id);
+      if (srv) {
+        srv.name = d.name;
+        srv.description = d.description;
+        srv.require_approval = d.require_approval;
+        if (d.require_call_permission !== undefined) {
+          srv.require_call_permission = d.require_call_permission;
+        }
+        renderGuildRail();
+        renderSidebar();
+        if (state.callPerm.open && Number(state.callPerm.serverId) === Number(d.server_id)) {
+          refreshCallPermModalState();
+        }
+      }
+    });
+
+    es.addEventListener("server_wiped", async (e) => {
+      const d = JSON.parse(e.data || "{}");
+      if (state.sse) {
+        state.sse.close();
+        state.sse = null;
+      }
+      await leaveRtcCall(true);
+      closeCallPermissionModal();
+      state.user = null;
+      state.servers = [];
+      state.channels = [];
+      state.dms = [];
+      state.messages = [];
+      showAuthScreen(false);
+      showToast(d.message || "All server files and databases were reset.", "danger");
+    });
+
+    es.addEventListener("join_request_created", (e) => {
+      const d = JSON.parse(e.data);
+      const srv = getServerById(d.server_id);
+      if (srv) srv.pending_requests_count = (srv.pending_requests_count || 0) + 1;
+      showToast(`${displayNameOf(d.user)} requested to join ${d.server_name}`, "info");
+      playChime("msg");
+      updateServerDropdownBadges();
+      if (!$("serverSettingsModal").classList.contains("hidden") && Number(state.activeServerId) === Number(d.server_id)) {
+        loadServerAdminData(d.server_id);
+      }
+    });
+
+    es.addEventListener("join_request_resolved", (e) => {
+      const d = JSON.parse(e.data);
+      const srv = getServerById(d.server_id);
+      if (srv && srv.pending_requests_count > 0) srv.pending_requests_count -= 1;
+      updateServerDropdownBadges();
+      if (state.activeView === "discover") loadDiscoverServers();
+    });
+
+    es.addEventListener("server_membership_granted", async (e) => {
+      const d = JSON.parse(e.data);
+      showToast(`You were added to ${d.server_name}!`, "success");
+      playChime("voice");
+      await refreshBootstrapSilent();
+      if (state.activeView === "discover") loadDiscoverServers();
+    });
+
+    es.addEventListener("member_joined", (e) => {
+      const d = JSON.parse(e.data);
+      if (Number(d.server_id) === Number(state.activeServerId)) loadServerMembers(d.server_id);
+    });
+
+    es.addEventListener("member_role_updated", (e) => {
+      const d = JSON.parse(e.data);
+      if (Number(d.user_id) === Number(state.user.id)) {
+        const srv = getServerById(d.server_id);
+        if (srv) {
+          srv.my_role = d.role;
+          if (d.role === "mod" || d.role === "admin") srv.my_can_call = 1;
+        }
+      }
+      if (Number(d.server_id) === Number(state.activeServerId)) {
+        loadServerMembers(d.server_id);
+        renderSidebar();
+      }
+    });
+
+    es.addEventListener("member_removed", async (e) => {
+      const d = JSON.parse(e.data);
+      if (Number(d.user_id) === Number(state.user.id)) {
+        showToast("You were removed from the server", "danger");
+        await refreshBootstrapSilent();
+        selectHome("friends");
+      } else if (Number(d.server_id) === Number(state.activeServerId)) {
+        loadServerMembers(d.server_id);
+      }
+    });
+
+    es.addEventListener("rtc_permission_requested", (e) => {
+      const d = JSON.parse(e.data);
+      const srv = getServerById(d.server_id);
+      if (srv) srv.pending_call_requests_count = (srv.pending_call_requests_count || 0) + 1;
+      updateServerDropdownBadges();
+      showCallPermRequestBanner(d);
+      playChime("msg");
+      if (!$("serverSettingsModal").classList.contains("hidden") && Number(state.activeServerId) === Number(d.server_id)) {
+        loadServerAdminData(d.server_id);
+      }
+    });
+
+    es.addEventListener("rtc_permission_updated", (e) => {
+      const d = JSON.parse(e.data);
+      const srv = getServerById(d.server_id);
+      if (srv && srv.pending_call_requests_count > 0) {
+        srv.pending_call_requests_count -= 1;
+      }
+      if (state.user && Number(d.user_id) === Number(state.user.id)) {
+        if (srv) srv.my_can_call = d.can_call ? 1 : 0;
+        if (d.can_call) {
+          showToast(`Voice & video call permission granted in ${d.server_name || "server"}!`, "success");
+          playChime("voice");
+        } else if (d.denied) {
+          showToast(`Voice & video call permission request declined in ${d.server_name || "server"}`, "danger");
+        } else {
+          showToast(`Voice & video call permission revoked in ${d.server_name || "server"}`, "info");
+        }
+        if (state.callPerm.open && Number(state.callPerm.serverId) === Number(d.server_id)) {
+          state.callPerm.serverRequested = false;
+          refreshCallPermModalState();
+        }
+      }
+      updateServerDropdownBadges();
+      if (!$("serverSettingsModal").classList.contains("hidden") && Number(state.activeServerId) === Number(d.server_id)) {
+        loadServerAdminData(d.server_id);
+      }
+    });
+
+    // Ultra-lightweight WebRTC P2P signaling events
+    es.addEventListener("rtc_peer_joined", (e) => handleRtcPeerJoined(JSON.parse(e.data)));
+    es.addEventListener("rtc_peer_left", (e) => handleRtcPeerLeft(JSON.parse(e.data)));
+    es.addEventListener("rtc_peer_state", (e) => handleRtcPeerState(JSON.parse(e.data)));
+    es.addEventListener("rtc_signal", (e) => handleRtcSignal(JSON.parse(e.data)));
+  }
+
+  async function refreshBootstrapSilent() {
+    if (state.demoMode) return;
+    try {
+      const data = await api("/api/bootstrap");
+      state.servers = data.servers || [];
+      state.channels = data.channels || [];
+      state.dms = data.dms || [];
+      state.friends = data.friends || [];
+      state.allUsers = data.all_users || [];
+      state.rtc.rooms = data.rtc_rooms || {};
+      renderGuildRail();
+      renderSidebar();
+      if (state.activeView === "friends") renderFriendsView();
+    } catch (_) {}
+  }
+
+  // =========================================================================
+  // RENDERING: GUILD RAIL, SIDEBAR, USER DOCK
+  // =========================================================================
+  function renderAll() {
+    renderGuildRail();
+    renderUserDock();
+    renderSidebar();
+    renderMembersList();
+    renderRtcStage();
+    updateVoiceDock();
+  }
+
+  function renderGuildRail() {
+    const isHome = state.activeServerId === null && (state.activeView === "friends" || (state.activeView === "chat" && isDmActive()));
+    $("wrap-rail-home").classList.toggle("is-active", isHome);
+    $("rail-home").classList.toggle("active", isHome);
+
+    $("wrap-rail-discover").classList.toggle("is-active", state.activeView === "discover");
+    $("rail-discover").classList.toggle("active", state.activeView === "discover");
+
+    const list = $("guilds-list");
+    list.innerHTML = state.servers.map((srv) => {
+      const active = state.activeView === "chat" && Number(state.activeServerId) === Number(srv.id);
+      const srvChIds = state.channels.filter((c) => Number(c.server_id) === Number(srv.id)).map((c) => String(c.id));
+      const unreadCount = srvChIds.reduce((sum, cid) => sum + (state.unread[cid] || 0), 0);
+      const pendingStaff = canManageServer(srv)
+        ? (srv.pending_requests_count || 0) + (srv.pending_call_requests_count || 0)
+        : 0;
+      const badgeTotal = unreadCount + pendingStaff;
+      const bgStyle = active ? `background:${escapeAttr(srv.banner_color || "#5865F2")};` : "";
+      return `
+        <div class="guild-item-wrap ${active ? "is-active" : ""} ${badgeTotal > 0 ? "has-unread" : ""}">
+          <span class="guild-pill"></span>
+          <button class="guild-btn ${active ? "active" : ""}" style="${bgStyle}" data-server-id="${srv.id}" data-tooltip="${escapeAttr(srv.name)}" type="button">
+            ${escapeHtml(srv.icon || initials(srv.name))}
+            ${badgeTotal > 0 ? `<span class="guild-badge">${badgeTotal > 99 ? "99+" : badgeTotal}</span>` : ""}
+          </button>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderUserDock() {
+    if (!state.user) return;
+    const dn = displayNameOf(state.user);
+    const av = $("dock-avatar");
+    av.textContent = initials(dn);
+    av.style.background = state.user.avatar_color || "#5865F2";
+    $("dock-status-badge").innerHTML = statusSvg(state.user.status);
+    $("dock-username").textContent = dn;
+    $("dock-subtext").textContent = state.user.custom_status || handleOf(state.user);
+  }
+
+  function updateServerDropdownBadges() {
+    const srv = getServerById(state.activeServerId);
+    const staff = canManageServer(srv);
+    $("dd-server-settings").classList.toggle("hidden", !staff);
+    $("dd-create-channel").classList.toggle("hidden", !staff);
+    const count = staff ? ((srv?.pending_requests_count || 0) + (srv?.pending_call_requests_count || 0)) : 0;
+    const badge = $("dd-pending-badge");
+    badge.textContent = String(count);
+    badge.classList.toggle("hidden", count === 0);
+    renderGuildRail();
+  }
+
+  function renderSidebar() {
+    const scroller = $("sidebar-scroller");
+    const headerTitle = $("sidebar-title");
+    const chevron = $("sidebar-chevron");
+
+    if (state.activeServerId !== null) {
+      const srv = getServerById(state.activeServerId);
+      headerTitle.textContent = srv ? srv.name : "Server";
+      chevron.classList.remove("hidden");
+      $("dd-leave-label").textContent = srv && Number(srv.owner_id) === Number(state.user?.id) ? "Delete Server" : "Leave Server";
+      updateServerDropdownBadges();
+
+      const chs = state.channels.filter((c) => Number(c.server_id) === Number(state.activeServerId));
+      const grouped = new Map();
+      chs.forEach((ch) => {
+        const cat = ch.category || (ch.type === "voice" ? "VOICE CHANNELS" : "TEXT CHANNELS");
+        if (!grouped.has(cat)) grouped.set(cat, []);
+        grouped.get(cat).push(ch);
+      });
+
+      const staff = canManageServer(srv);
+      let html = "";
+      for (const [cat, items] of grouped.entries()) {
+        const collapsed = state.collapsedCategories.has(`${state.activeServerId}:${cat}`);
+        html += `
+          <div class="category-group ${collapsed ? "collapsed" : ""}" data-category="${escapeAttr(cat)}">
+            <div class="category-row" data-toggle-cat="${escapeAttr(cat)}">
+              <div class="category-left">
+                <svg class="category-chevron" width="12" height="12"><use href="#icon-chevron"/></svg>
+                <span>${escapeHtml(cat)}</span>
+              </div>
+              ${staff ? `<button class="category-add-btn" type="button" data-add-cat="${escapeAttr(cat)}" title="Create Channel"><svg width="14" height="14"><use href="#icon-plus"/></svg></button>` : ""}
+            </div>
+            <div class="category-channels">
+        `;
+        for (const ch of items) {
+          const isVoice = ch.type === "voice";
+          const active = (state.activeView === "chat" && Number(state.activeChannelId) === Number(ch.id)) || (isVoice && Number(state.rtc.channelId) === Number(ch.id));
+          const unread = state.unread[String(ch.id)] || 0;
+          const iconId = ch.type === "announcement" ? "#icon-megaphone" : isVoice ? "#icon-speaker" : "#icon-hash";
+          html += `
+            <div class="channel-row ${active ? "active" : ""} ${unread > 0 ? "has-unread" : ""}" data-ch-id="${ch.id}" data-ch-type="${ch.type}">
+              <svg class="channel-row-icon" width="18" height="18"><use href="${iconId}"/></svg>
+              <span class="channel-row-label">${escapeHtml(ch.name)}</span>
+              ${unread > 0 ? `<span class="channel-unread-num">${unread}</span>` : ""}
+              ${staff ? `<button class="channel-del-btn" type="button" data-del-ch="${ch.id}" title="Delete Channel"><svg width="14" height="14"><use href="#icon-trash"/></svg></button>` : ""}
+            </div>
+          `;
+          if (isVoice) {
+            const peers = state.rtc.rooms[String(ch.id)] || [];
+            if (peers.length > 0) {
+              html += `<div class="voice-occupants">`;
+              for (const p of peers) {
+                const pName = displayNameOf(p);
+                const isSelf = Number(p.id) === Number(state.user?.id);
+                const speaking = isSelf ? state.rtc.localSpeaking : Boolean(state.rtc.peers[p.id]?.speaking);
+                html += `
+                  <div class="voice-occupant">
+                    <div class="avatar-wrap size-24">
+                      <div class="avatar-circle ${speaking ? "voice-speaking-ring" : ""}" style="background:${escapeAttr(p.avatar_color || "#5865F2")}">${escapeHtml(initials(pName))}</div>
+                    </div>
+                    <span>${escapeHtml(pName)}</span>
+                  </div>
+                `;
+              }
+              html += `</div>`;
+            }
+          }
+        }
+        html += `</div></div>`;
+      }
+      scroller.innerHTML = html;
+    } else {
+      headerTitle.textContent = "Localcord";
+      chevron.classList.add("hidden");
+      $("server-dropdown").classList.add("hidden");
+
+      const pendingIn = state.friends.filter((f) => f.rel_status === "pending_in").length;
+      let html = `
+        <div class="channel-row ${state.activeView === "friends" ? "active" : ""}" data-home-nav="friends">
+          <svg class="channel-row-icon" width="18" height="18"><use href="#icon-members"/></svg>
+          <span class="channel-row-label">Friends</span>
+          ${pendingIn > 0 ? `<span class="channel-unread-num">${pendingIn}</span>` : ""}
+        </div>
+        <div class="channel-row ${state.activeView === "discover" ? "active" : ""}" data-home-nav="discover">
+          <svg class="channel-row-icon" width="18" height="18"><use href="#icon-compass"/></svg>
+          <span class="channel-row-label">Discover LAN Servers</span>
+        </div>
+        <div class="category-row" style="cursor:default;">
+          <div class="category-left"><span>DIRECT MESSAGES</span></div>
+        </div>
+      `;
+
+      if (state.dms.length === 0) {
+        html += `<div style="padding:10px 8px;font-size:12.5px;color:var(--text-muted);">No DMs yet. Click any user or Friends to start a private chat or P2P call.</div>`;
+      } else {
+        for (const dm of state.dms) {
+          const active = state.activeView === "chat" && Number(state.activeChannelId) === Number(dm.id);
+          const unread = state.unread[String(dm.id)] || 0;
+          const dn = displayNameOf(dm);
+          const inCall = (state.rtc.rooms[String(dm.id)] || []).length > 0;
+          html += `
+            <div class="dm-row ${active ? "active" : ""}" data-dm-id="${dm.id}">
+              <div class="avatar-wrap size-32">
+                <div class="avatar-circle" style="background:${escapeAttr(dm.peer_avatar_color || "#5865F2")}">${escapeHtml(initials(dn))}</div>
+                <span class="status-svg-badge cutout-sidebar">${statusSvg(dm.peer_status)}</span>
+              </div>
+              <div class="dm-row-meta">
+                <div class="dm-row-name">${escapeHtml(dn)}</div>
+                <div class="dm-row-status">${inCall ? "In P2P Call" : escapeHtml(dm.peer_custom_status || statusLabel(dm.peer_status))}</div>
+              </div>
+              ${unread > 0 ? `<span class="channel-unread-num">${unread}</span>` : ""}
+            </div>
+          `;
+        }
+      }
+      scroller.innerHTML = html;
+    }
+  }
+
+  function isDmActive() {
+    return state.dms.some((d) => Number(d.id) === Number(state.activeChannelId));
+  }
+
+  function getActiveDm() {
+    return state.dms.find((d) => Number(d.id) === Number(state.activeChannelId)) || null;
+  }
+
+  // =========================================================================
+  // NAVIGATION: SERVERS, CHANNELS, HOME, DISCOVER
+  // =========================================================================
+  function setStageView(view) {
+    state.activeView = view;
+    $("view-chat").classList.toggle("hidden", view !== "chat");
+    $("view-friends").classList.toggle("hidden", view !== "friends");
+    $("view-discover").classList.toggle("hidden", view !== "discover");
+    renderGuildRail();
+    renderSidebar();
+    updateMemberSidebarVisibility();
+  }
+
+  function updateMemberSidebarVisibility() {
+    const show = state.membersVisible && state.activeView === "chat" && state.activeServerId !== null;
+    $("app-shell").classList.toggle("members-hidden", !show);
+    $("btn-toggle-members").classList.toggle("active", state.membersVisible);
+  }
+
+  async function selectServer(serverId) {
+    state.activeServerId = Number(serverId);
+    $("server-dropdown").classList.add("hidden");
+    $("sidebar-header").classList.remove("menu-open");
+    setStageView("chat");
+    await loadServerMembers(serverId);
+    const chs = state.channels.filter((c) => Number(c.server_id) === Number(serverId));
+    const currentInSrv = chs.find((c) => Number(c.id) === Number(state.activeChannelId) && c.type !== "voice");
+    const firstText = currentInSrv || chs.find((c) => c.type !== "voice") || chs[0];
+    if (firstText) {
+      if (firstText.type === "voice") {
+        openCallPermissionModal(firstText.id, firstText.name, false, null, false, Number(firstText.server_id));
+      } else {
+        await selectChannel(firstText.id);
+      }
+    }
+    closeMobileDrawers();
+  }
+
+  function selectHome(sub = "friends") {
+    state.activeServerId = null;
+    $("server-dropdown").classList.add("hidden");
+    setStageView(sub);
+    if (sub === "friends") renderFriendsView();
+    if (sub === "discover") loadDiscoverServers();
+    closeMobileDrawers();
+  }
+
+  async function selectChannel(channelId) {
+    state.activeChannelId = Number(channelId);
+    state.isSearching = false;
+    state.searchQuery = "";
+    $("channel-search-input").value = "";
+    $("btn-clear-search").classList.add("hidden");
+    $("search-mag-icon").classList.remove("hidden");
+    $("search-results-bar").classList.add("hidden");
+    cancelReply();
+    clearPendingAttachment();
+    state.typingUsers = {};
+    renderTypingIndicator();
+
+    const dm = getActiveDm();
+    const ch = state.channels.find((c) => Number(c.id) === Number(channelId));
+    if (dm) {
+      state.activeServerId = null;
+      const dn = displayNameOf(dm);
+      $("stage-icon").innerHTML = `<use href="#icon-chat"/>`;
+      $("stage-title").textContent = dn;
+      $("stage-topic").textContent = `${handleOf(dm)} · ${dm.peer_custom_status || statusLabel(dm.peer_status)}`;
+      $("composer-input").placeholder = `Message ${dn}`;
+      $("btn-dm-voice-call").classList.remove("hidden");
+      $("btn-dm-video-call").classList.remove("hidden");
+    } else if (ch) {
+      state.activeServerId = Number(ch.server_id);
+      const iconId = ch.type === "announcement" ? "#icon-megaphone" : "#icon-hash";
+      $("stage-icon").innerHTML = `<use href="${iconId}"/>`;
+      $("stage-title").textContent = ch.name;
+      $("stage-topic").textContent = ch.topic || "Encrypted Localcord channel";
+      $("composer-input").placeholder = `Message #${ch.name}`;
+      $("btn-dm-voice-call").classList.add("hidden");
+      $("btn-dm-video-call").classList.add("hidden");
+    }
+
+    setStageView("chat");
+    delete state.unread[String(channelId)];
+    renderGuildRail();
+    renderSidebar();
+    renderRtcStage();
+
+    if (state.demoMode) {
+      state.messages = (demoStore.messagesByChannel[channelId] || []).slice();
+      renderMessages(true);
+    } else {
+      try {
+        const data = await api(`/api/channels/${channelId}/messages`);
+        state.messages = data.messages || [];
+        renderMessages(true);
+        const last = state.messages[state.messages.length - 1];
+        if (last) markChannelRead(channelId, last.id);
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    }
+    closeMobileDrawers();
+  }
+
+  async function markChannelRead(channelId, lastMessageId) {
+    delete state.unread[String(channelId)];
+    if (state.demoMode) return;
+    try {
+      await api(`/api/channels/${channelId}/read`, { method: "POST", body: { last_message_id: lastMessageId } });
+    } catch (_) {}
+  }
+
+  async function loadServerMembers(serverId) {
+    if (state.demoMode) {
+      state.activeMembers = (demoStore.membersByServer[serverId] || []).slice();
+      renderMembersList();
+      return;
+    }
+    try {
+      const data = await api(`/api/servers/${serverId}/members`);
+      state.activeMembers = data.members || [];
+      renderMembersList();
+    } catch (_) {}
+  }
+
+  // =========================================================================
+  // MESSAGE FEED RENDERING (BLOCK FLOW — ZERO VERTICAL OVERLAP)
+  // =========================================================================
+  function renderMessages(scrollBottom = false) {
+    const feed = $("message-feed");
+    const dm = getActiveDm();
+    const ch = state.channels.find((c) => Number(c.id) === Number(state.activeChannelId));
+
+    let heroHtml = "";
+    if (!state.isSearching) {
+      if (dm) {
+        const dn = displayNameOf(dm);
+        heroHtml = `
+          <div class="channel-welcome-hero">
+            <div class="welcome-badge-circle" style="background:${escapeAttr(dm.peer_avatar_color || "#5865F2")};font-size:24px;font-weight:700;">${escapeHtml(initials(dn))}</div>
+            <h3>${escapeHtml(dn)}</h3>
+            <p>Private encrypted direct message with <strong>${escapeHtml(handleOf(dm))}</strong>. Files shared here stay strictly private to this DM.</p>
+          </div>
+        `;
+      } else if (ch) {
+        const iconId = ch.type === "announcement" ? "#icon-megaphone" : "#icon-hash";
+        heroHtml = `
+          <div class="channel-welcome-hero">
+            <div class="welcome-badge-circle"><svg width="32" height="32"><use href="${iconId}"/></svg></div>
+            <h3>Welcome to #${escapeHtml(ch.name)}!</h3>
+            <p>${escapeHtml(ch.topic || "Start of encrypted conversation history on Localcord.")}</p>
+          </div>
+        `;
+      }
+    }
+
+    if (state.messages.length === 0) {
+      feed.innerHTML = heroHtml + `
+        <div class="empty-state">
+          <svg width="36" height="36"><use href="#icon-chat"/></svg>
+          <p>${state.isSearching ? "No matching messages in this conversation." : "No messages yet. Say hello or attach a file below!"}</p>
+        </div>
+      `;
+      return;
+    }
+
+    let html = heroHtml;
+    let lastDate = "";
+    let prevMsg = null;
+    const srv = getServerById(state.activeServerId);
+    const staffCanModerate = canManageServer(srv);
+
+    for (const msg of state.messages) {
+      const dateStr = formatDateHeader(msg.created_at);
+      if (dateStr !== lastDate) {
+        html += `<div class="date-divider">${escapeHtml(dateStr)}</div>`;
+        lastDate = dateStr;
+        prevMsg = null;
+      }
+
+      const grouped =
+        prevMsg &&
+        Number(prevMsg.user_id) === Number(msg.user_id) &&
+        !msg.reply_preview &&
+        msg.created_at - prevMsg.created_at < 300;
+
+      const isMine = state.user && Number(msg.user_id) === Number(state.user.id);
+      const canDelete = isMine || staffCanModerate;
+      const mentioned = state.user && msg.content && msg.content.toLowerCase().includes(`@${state.user.username.toLowerCase()}`);
+      const authorName = displayNameOf(msg);
+
+      let rowClass = "msg-row";
+      if (!grouped) rowClass += " has-header";
+      if (msg.reply_preview) rowClass += " has-reply";
+      if (mentioned) rowClass += " is-mentioned";
+
+      html += `<div class="${rowClass}" id="msg-${msg.id}" data-msg-id="${msg.id}">`;
+
+      // Floating Hover Toolbar (Inline SVG Icons)
+      html += `
+        <div class="msg-hover-toolbar">
+          <button class="toolbar-btn" type="button" data-action="quick-react" data-msg-id="${msg.id}" data-emoji="👍" title="React 👍">👍</button>
+          <button class="toolbar-btn" type="button" data-action="quick-react" data-msg-id="${msg.id}" data-emoji="🔥" title="React 🔥">🔥</button>
+          <button class="toolbar-btn" type="button" data-action="emoji-react" data-msg-id="${msg.id}" title="Add Reaction"><svg width="16" height="16"><use href="#icon-smile"/></svg></button>
+          <button class="toolbar-btn" type="button" data-action="reply" data-msg-id="${msg.id}" title="Reply"><svg width="16" height="16"><use href="#icon-reply"/></svg></button>
+          <button class="toolbar-btn" type="button" data-action="pin" data-msg-id="${msg.id}" title="${msg.pinned ? "Unpin" : "Pin"} Message"><svg width="15" height="15"><use href="#icon-pin"/></svg></button>
+          ${isMine ? `<button class="toolbar-btn" type="button" data-action="edit" data-msg-id="${msg.id}" title="Edit"><svg width="15" height="15"><use href="#icon-edit"/></svg></button>` : ""}
+          ${canDelete ? `<button class="toolbar-btn danger" type="button" data-action="delete" data-msg-id="${msg.id}" title="Delete"><svg width="15" height="15"><use href="#icon-trash"/></svg></button>` : ""}
+        </div>
+      `;
+
+      // Reply Spine
+      if (msg.reply_preview) {
+        const rp = msg.reply_preview;
+        const rpName = displayNameOf(rp);
+        html += `
+          <div class="msg-reply-context" data-jump-msg="${rp.id}">
+            <span class="reply-mini-avatar" style="background:${escapeAttr(rp.avatar_color || "#5865F2")}">${escapeHtml(initials(rpName))}</span>
+            <span class="reply-mini-author">@${escapeHtml(rpName)}</span>
+            <span class="reply-mini-snippet">${escapeHtml(rp.content || "Attachment")}</span>
+          </div>
+        `;
+      }
+
+      if (!grouped) {
+        html += `
+          <div class="msg-gutter-avatar" data-user-popout="${msg.user_id}">
+            <div class="avatar-wrap size-40">
+              <div class="avatar-circle" style="background:${escapeAttr(msg.avatar_color || "#5865F2")}">${escapeHtml(initials(authorName))}</div>
+            </div>
+          </div>
+          <div class="msg-header">
+            <span class="msg-author" data-user-popout="${msg.user_id}">${escapeHtml(authorName)}</span>
+            <span class="msg-time">${escapeHtml(formatTime(msg.created_at))}</span>
+            ${msg.pinned ? `<span class="msg-pin-flag"><svg width="11" height="11"><use href="#icon-pin"/></svg>Pinned</span>` : ""}
+          </div>
+        `;
+      } else {
+        html += `<span class="msg-gutter-time">${escapeHtml(formatTime(msg.created_at))}</span>`;
+      }
+
+      // Message Body or Inline Edit Form
+      if (Number(state.editingMsgId) === Number(msg.id)) {
+        html += `
+          <div class="msg-edit-box">
+            <input class="msg-edit-input" id="edit-input-${msg.id}" type="text" value="${escapeAttr(msg.content)}" />
+            <div class="msg-edit-hint">
+              escape to <button type="button" data-cancel-edit="1">cancel</button> · enter to <button type="button" data-save-edit="${msg.id}">save</button>
+            </div>
+          </div>
+        `;
+      } else if (msg.content) {
+        html += `<div class="msg-body">${renderMarkdown(msg.content)}${msg.edited ? `<span class="msg-edited-tag">(edited)</span>` : ""}</div>`;
+      }
+
+      // Scoped Attachment with Direct Download Option
+      if (msg.attachment && isSafeMediaUrl(msg.attachment.url)) {
+        html += renderAttachmentHtml(msg.attachment);
+      }
+
+      // Interactive Poll
+      if (msg.poll) {
+        html += renderPollHtml(msg.poll);
+      }
+
+      // Reactions
+      if (msg.reactions && msg.reactions.length > 0) {
+        const groupedRx = new Map();
+        msg.reactions.forEach((r) => {
+          if (!groupedRx.has(r.emoji)) groupedRx.set(r.emoji, { count: 0, mine: false });
+          const g = groupedRx.get(r.emoji);
+          g.count++;
+          if (state.user && Number(r.user_id) === Number(state.user.id)) g.mine = true;
+        });
+        html += `<div class="msg-reactions">`;
+        for (const [emoji, info] of groupedRx.entries()) {
+          html += `<button class="reaction-btn ${info.mine ? "reacted" : ""}" type="button" data-action="quick-react" data-msg-id="${msg.id}" data-emoji="${escapeAttr(emoji)}"><span>${escapeHtml(emoji)}</span><span>${info.count}</span></button>`;
+        }
+        html += `</div>`;
+      }
+
+      html += `</div>`;
+      prevMsg = msg;
+    }
+
+    feed.innerHTML = html;
+
+    if (state.editingMsgId) {
+      const inp = $(`edit-input-${state.editingMsgId}`);
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+    }
+
+    if (scrollBottom) {
+      feed.scrollTop = feed.scrollHeight;
+    }
+  }
+
+  function renderAttachmentHtml(att) {
+    const url = escapeAttr(att.url);
+    const dlUrl = escapeAttr(att.download_url || att.url);
+    const fname = escapeHtml(att.filename);
+    const fsize = escapeHtml(formatBytes(att.filesize));
+    const ftype = att.filetype || "";
+
+    const dlBtn = `
+      <a class="msg-att-dl-btn" href="${dlUrl}" download="${escapeAttr(att.filename)}" title="Download ${escapeAttr(att.filename)}">
+        <svg width="14" height="14"><use href="#icon-download"/></svg>
+        <span>Download</span>
+      </a>
+    `;
+
+    if (ftype.startsWith("image/")) {
+      return `
+        <div class="msg-attachment">
+          <div class="msg-att-media-wrap">
+            <img class="msg-att-img" src="${url}" alt="${escapeAttr(att.filename)}" data-lightbox-src="${url}" data-lightbox-dl="${dlUrl}" data-lightbox-name="${escapeAttr(att.filename)}" />
+            <div class="msg-att-media-bar">
+              <div class="msg-att-media-meta">
+                <div class="msg-att-card-name">${fname}</div>
+                <div class="msg-att-card-size">${fsize}</div>
+              </div>
+              ${dlBtn}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    if (ftype.startsWith("video/")) {
+      return `
+        <div class="msg-attachment">
+          <div class="msg-att-media-wrap">
+            <video class="msg-att-video" src="${url}" controls playsinline preload="metadata"></video>
+            <div class="msg-att-media-bar">
+              <div class="msg-att-media-meta">
+                <div class="msg-att-card-name">${fname}</div>
+                <div class="msg-att-card-size">${fsize}</div>
+              </div>
+              ${dlBtn}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    if (ftype.startsWith("audio/")) {
+      return `
+        <div class="msg-attachment">
+          <div class="msg-att-media-wrap">
+            <div class="msg-att-audio-pad"><audio class="msg-att-audio" src="${url}" controls preload="metadata"></audio></div>
+            <div class="msg-att-media-bar">
+              <div class="msg-att-media-meta">
+                <div class="msg-att-card-name">${fname}</div>
+                <div class="msg-att-card-size">${fsize}</div>
+              </div>
+              ${dlBtn}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="msg-attachment">
+        <div class="msg-att-card">
+          <svg class="msg-att-card-icon" width="24" height="24"><use href="#icon-file"/></svg>
+          <div class="msg-att-card-info">
+            <div class="msg-att-card-name">${fname}</div>
+            <div class="msg-att-card-size">${fsize}</div>
+          </div>
+          ${dlBtn}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderPollHtml(poll) {
+    const votes = poll.votes || {};
+    const total = Object.values(votes).reduce((acc, arr) => acc + (arr ? arr.length : 0), 0);
+    let optsHtml = "";
+    (poll.options || []).forEach((opt, idx) => {
+      const voters = votes[String(idx)] || [];
+      const pct = total > 0 ? Math.round((voters.length / total) * 100) : 0;
+      const voted = state.user && voters.includes(state.user.id);
+      optsHtml += `
+        <button class="poll-opt ${voted ? "voted" : ""}" type="button" data-poll-id="${poll.id}" data-poll-opt="${idx}">
+          <span class="poll-opt-fill" style="width:${pct}%"></span>
+          <span class="poll-opt-label">
+            ${voted ? `<svg width="14" height="14" style="color:var(--accent)"><use href="#icon-check"/></svg>` : ""}
+            <span>${escapeHtml(opt)}</span>
+          </span>
+          <span class="poll-opt-stats">${voters.length} · ${pct}%</span>
+        </button>
+      `;
+    });
+    return `
+      <div class="poll-card">
+        <div class="poll-head"><svg width="16" height="16"><use href="#icon-poll"/></svg><span>${escapeHtml(poll.question)}</span></div>
+        <div class="poll-options">${optsHtml}</div>
+        <div class="poll-footer"><span>${total} ${total === 1 ? "vote" : "votes"}</span><span>Click any option to vote</span></div>
+      </div>
+    `;
+  }
+
+  function renderTypingIndicator() {
+    const now = Date.now();
+    const active = Object.values(state.typingUsers).filter((t) => t.expires > now).map((t) => t.name);
+    const el = $("typing-indicator");
+    if (active.length === 0) {
+      el.classList.add("hidden");
+      return;
+    }
+    $("typing-text").textContent = active.length === 1 ? `${active[0]} is typing...` : `${active.slice(0, 2).join(", ")} are typing...`;
+    el.classList.remove("hidden");
+  }
+
+  // =========================================================================
+  // SEND MESSAGE, SLASH COMMANDS & SCOPED CHANNEL ATTACHMENTS
+  // =========================================================================
+  async function handleSendMessage() {
+    if (!state.activeChannelId) return;
+    const input = $("composer-input");
+    let text = input.value.trim();
+    if (!text && !state.pendingAttachment) return;
+
+    $("slash-palette").classList.add("hidden");
+
+    // Local slash commands
+    if (text === "/clear") {
+      input.value = "";
+      autoGrowComposer();
+      state.messages = [];
+      renderMessages(false);
+      showToast("Cleared local view", "info");
+      return;
+    }
+
+    let pollPayload = null;
+    if (text.startsWith("/poll ")) {
+      const parts = text.slice(6).split("|").map((s) => s.trim()).filter(Boolean);
+      if (parts.length < 3) {
+        showToast("Format: /poll Question? | Option 1 | Option 2", "danger");
+        return;
+      }
+      pollPayload = { question: parts[0], options: parts.slice(1, 7) };
+      text = `Created a poll: **${parts[0]}**`;
+    } else if (text.startsWith("/roll")) {
+      const spec = (text.split(/\s+/)[1] || "1d6").toLowerCase();
+      const match = spec.match(/^(\d{1,2})d(\d{1,3})$/);
+      const count = match ? Math.min(20, Math.max(1, parseInt(match[1], 10))) : 1;
+      const sides = match ? Math.min(1000, Math.max(2, parseInt(match[2], 10))) : 6;
+      const rolls = Array.from({ length: count }, () => Math.floor(Math.random() * sides) + 1);
+      const sum = rolls.reduce((a, b) => a + b, 0);
+      text = `Rolled **${count}d${sides}**: \`[${rolls.join(", ")}]\` → **${sum}**`;
+    } else if (text === "/coin") {
+      const flip = Math.random() < 0.5 ? "Heads" : "Tails";
+      text = `Flipped a coin → **${flip}**`;
+    } else if (text.startsWith("/shrug")) {
+      text = `${text.slice(6).trim()} ¯\\_(ツ)_/¯`.trim();
+    } else if (text.startsWith("/me ")) {
+      text = `*${text.slice(4).trim()}*`;
+    }
+
+    input.value = "";
+    autoGrowComposer();
+
+    const replyId = state.replyingTo ? state.replyingTo.id : null;
+    const replyPreview = state.replyingTo ? { ...state.replyingTo } : null;
+    const attachment = state.pendingAttachment ? { ...state.pendingAttachment } : null;
+    cancelReply();
+    clearPendingAttachment();
+
+    if (state.demoMode) {
+      const msg = {
+        id: ++demoNextId,
+        channel_id: state.activeChannelId,
+        user_id: state.user.id,
+        display_name: displayNameOf(state.user),
+        username: state.user.username,
+        discriminator: state.user.discriminator,
+        avatar_color: state.user.avatar_color,
+        content: text,
+        reply_to_id: replyId,
+        reply_preview: replyPreview,
+        attachment: attachment,
+        pinned: 0,
+        edited: 0,
+        created_at: Math.floor(Date.now() / 1000),
+        reactions: [],
+        poll: pollPayload
+          ? {
+              id: ++demoNextId,
+              message_id: demoNextId - 1,
+              question: pollPayload.question,
+              options: pollPayload.options,
+              votes: Object.fromEntries(pollPayload.options.map((_, i) => [String(i), []])),
+              closed: 0,
+            }
+          : null,
+      };
+      if (msg.poll) msg.poll.message_id = msg.id;
+      if (!demoStore.messagesByChannel[state.activeChannelId]) demoStore.messagesByChannel[state.activeChannelId] = [];
+      demoStore.messagesByChannel[state.activeChannelId].push(msg);
+      state.messages.push(msg);
+      renderMessages(true);
+      return;
+    }
+
+    try {
+      await api("/api/messages", {
+        method: "POST",
+        body: {
+          channel_id: state.activeChannelId,
+          content: text,
+          reply_to_id: replyId,
+          attachment_file_id: attachment ? attachment.id : null,
+          poll: pollPayload,
+        },
+      });
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  async function handleChatFileSelect(file) {
+    if (!file || !state.activeChannelId) return;
+    if (state.demoMode) {
+      const blobUrl = URL.createObjectURL(file);
+      state.pendingAttachment = {
+        id: ++demoNextId,
+        filename: file.name,
+        filesize: file.size,
+        filetype: file.type || "application/octet-stream",
+        url: blobUrl,
+        download_url: blobUrl,
+        uploader_id: state.user.id,
+        display_name: displayNameOf(state.user),
+        created_at: Math.floor(Date.now() / 1000),
+      };
+      $("pending-att-name").textContent = `${file.name} (${formatBytes(file.size)})`;
+      $("pending-attachment-bar").classList.remove("hidden");
+      showToast("File staged for this conversation (unlimited size)", "success");
+      return;
+    }
+
+    const progBox = $("chat-upload-progress");
+    const progLabel = $("upload-prog-label");
+    const progPct = $("upload-prog-pct");
+    const progFill = $("upload-prog-fill");
+    progBox.classList.remove("hidden");
+    progLabel.textContent = `Encrypting & uploading ${file.name} (${formatBytes(file.size)})...`;
+    progPct.textContent = "0%";
+    progFill.style.width = "0%";
+
+    try {
+      const data = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/files/upload", true);
+        xhr.withCredentials = true;
+        xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+        xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
+        xhr.setRequestHeader("X-Channel-Id", String(state.activeChannelId));
+
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && ev.total > 0) {
+            const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+            progPct.textContent = `${pct}% · ${formatBytes(ev.loaded)} / ${formatBytes(ev.total)}`;
+            progFill.style.width = `${pct}%`;
+          }
+        };
+        xhr.onload = () => {
+          let parsed = {};
+          try { parsed = JSON.parse(xhr.responseText || "{}"); } catch (_) {}
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(parsed);
+          } else {
+            reject(new Error(parsed.error || `Upload failed (${xhr.status})`));
+          }
+        };
+        xhr.onerror = () => reject(new Error("Network error while uploading file"));
+        xhr.send(file);
+      });
+
+      state.pendingAttachment = data.file;
+      $("pending-att-name").textContent = `${data.file.filename} (${formatBytes(data.file.filesize)}) · Encrypted`;
+      $("pending-attachment-bar").classList.remove("hidden");
+      showToast("Encrypted file attached — send message to share", "success");
+    } catch (err) {
+      showToast(err.message, "danger");
+    } finally {
+      progBox.classList.add("hidden");
+      progFill.style.width = "0%";
+    }
+  }
+
+  function clearPendingAttachment() {
+    state.pendingAttachment = null;
+    $("pending-attachment-bar").classList.add("hidden");
+    $("chat-file-input").value = "";
+  }
+
+  function cancelReply() {
+    state.replyingTo = null;
+    $("reply-preview-bar").classList.add("hidden");
+  }
+
+  function autoGrowComposer() {
+    const el = $("composer-input");
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }
+
+  // =========================================================================
+  // SCOPED CHANNEL / DM FILES MODAL (NO GLOBAL VAULT)
+  // =========================================================================
+  async function openChannelFilesModal() {
+    if (!state.activeChannelId) return;
+    const dm = getActiveDm();
+    const ch = state.channels.find((c) => Number(c.id) === Number(state.activeChannelId));
+    $("channel-files-title").textContent = dm
+      ? `Files in DM with ${displayNameOf(dm)}`
+      : `Files in #${ch ? ch.name : "channel"}`;
+
+    let files = [];
+    if (state.demoMode) {
+      const msgs = demoStore.messagesByChannel[state.activeChannelId] || [];
+      files = msgs.filter((m) => m.attachment).map((m) => ({
+        ...m.attachment,
+        display_name: m.display_name || displayNameOf(state.user),
+      })).reverse();
+    } else {
+      try {
+        const data = await api(`/api/channels/${state.activeChannelId}/files`);
+        files = data.files || [];
+      } catch (err) {
+        showToast(err.message, "danger");
+        return;
+      }
+    }
+
+    const list = $("channel-files-list");
+    if (files.length === 0) {
+      list.innerHTML = `
+        <div class="empty-state">
+          <svg width="34" height="34"><use href="#icon-paperclip"/></svg>
+          <p>No files have been sent in this conversation yet.</p>
+        </div>
+      `;
+    } else {
+      list.innerHTML = files.map((f) => {
+        const safeUrl = isSafeMediaUrl(f.url) ? escapeAttr(f.url) : "#";
+        const safeDl = isSafeMediaUrl(f.download_url || f.url) ? escapeAttr(f.download_url || f.url) : "#";
+        const isImg = (f.filetype || "").startsWith("image/");
+        return `
+          <div class="channel-file-row">
+            <div class="channel-file-left">
+              <div class="channel-file-thumb">
+                ${isImg ? `<img src="${safeUrl}" alt="${escapeAttr(f.filename)}" data-lightbox-src="${safeUrl}" data-lightbox-dl="${safeDl}" data-lightbox-name="${escapeAttr(f.filename)}" />` : `<svg width="20" height="20"><use href="#icon-file"/></svg>`}
+              </div>
+              <div class="msg-att-card-info">
+                <div class="msg-att-card-name">${escapeHtml(f.filename)}</div>
+                <div class="msg-att-card-size">${escapeHtml(formatBytes(f.filesize))} · Shared by ${escapeHtml(f.display_name || f.username || "Member")}</div>
+              </div>
+            </div>
+            <a class="msg-att-dl-btn" href="${safeDl}" download="${escapeAttr(f.filename)}">
+              <svg width="14" height="14"><use href="#icon-download"/></svg>
+              <span>Download</span>
+            </a>
+          </div>
+        `;
+      }).join("");
+    }
+    openModal("channelFilesModal");
+  }
+
+  // =========================================================================
+  // PRE-CALL SERVER & BROWSER PERMISSION MODAL (VOICE + VIDEO AUTHORIZATION)
+  // =========================================================================
+  function isServerCallAuthorized(serverId) {
+    if (!serverId) return true; // DMs always permitted between DM participants
+    const srv = getServerById(serverId);
+    if (!srv) return true;
+    if (canManageServer(srv)) return true;
+    if (!srv.require_call_permission) return true;
+    return Boolean(srv.my_can_call);
+  }
+
+  function showCallPermRequestBanner(req) {
+    state.rtc.pendingCallPermReq = req;
+    const dn = displayNameOf(req.user);
+    $("call-perm-req-avatar").textContent = initials(dn);
+    $("call-perm-req-avatar").style.background = req.user?.avatar_color || "#5865F2";
+    $("call-perm-req-name").textContent = dn;
+    const kind = req.call_type === "video" ? "Video & Voice" : "Voice";
+    $("call-perm-req-desc").textContent = `Requested ${kind} call permission in ${req.server_name || "server"}`;
+    $("call-perm-request-banner").classList.remove("hidden");
+  }
+
+  function hideCallPermRequestBanner() {
+    state.rtc.pendingCallPermReq = null;
+    $("call-perm-request-banner").classList.add("hidden");
+  }
+
+  function stopCallPermPreview(keepStream = false) {
+    if (state.callPerm.previewTimer) {
+      clearInterval(state.callPerm.previewTimer);
+      state.callPerm.previewTimer = null;
+    }
+    if (state.callPerm.previewCtx) {
+      state.callPerm.previewCtx.close().catch(() => {});
+      state.callPerm.previewCtx = null;
+    }
+    $("perm-mic-meter-fill").style.width = "0%";
+    const pv = $("perm-preview-video");
+    pv.srcObject = null;
+    pv.classList.add("hidden");
+    $("perm-preview-placeholder").classList.remove("hidden");
+    if (!keepStream && state.callPerm.previewStream) {
+      state.callPerm.previewStream.getTracks().forEach((t) => t.stop());
+      state.callPerm.previewStream = null;
+    }
+  }
+
+  function closeCallPermissionModal(keepStream = false) {
+    stopCallPermPreview(keepStream);
+    state.callPerm.open = false;
+    closeModal("callPermissionModal");
+  }
+
+  function openCallPermissionModal(channelId, title, isDm = false, dmPeerId = null, preferredVideo = false, serverId = null) {
+    stopCallPermPreview(false);
+    const ch = state.channels.find((c) => Number(c.id) === Number(channelId));
+    const resolvedServerId = isDm ? null : (serverId || (ch ? Number(ch.server_id) : state.activeServerId));
+
+    state.callPerm.open = true;
+    state.callPerm.channelId = Number(channelId);
+    state.callPerm.serverId = resolvedServerId;
+    state.callPerm.title = title;
+    state.callPerm.isDm = Boolean(isDm);
+    state.callPerm.dmPeerId = dmPeerId;
+    state.callPerm.preferredVideo = Boolean(preferredVideo);
+    state.callPerm.micGranted = false;
+    state.callPerm.camGranted = false;
+    state.callPerm.serverRequested = false;
+
+    $("call-perm-title").textContent = title || "Voice & Video Call";
+    $("call-perm-sub").textContent = isDm
+      ? "Allow microphone and camera access to start a direct peer-to-peer Wi-Fi call."
+      : "Confirm server call permission and microphone/camera access before connecting.";
+    const dn = displayNameOf(state.user);
+    $("perm-preview-avatar").textContent = initials(dn);
+    $("perm-preview-avatar").style.background = state.user?.avatar_color || "#5865F2";
+    $("perm-preview-caption").textContent = preferredVideo
+      ? "Click 'Request Mic & Camera' to preview your video"
+      : "Camera preview is off (Voice Ready)";
+    $("call-perm-error").classList.add("hidden");
+
+    refreshCallPermModalState();
+    openModal("callPermissionModal");
+  }
+
+  function refreshCallPermModalState() {
+    const cp = state.callPerm;
+    const srvCard = $("call-perm-server-card");
+    const srvAllowed = cp.isDm ? true : isServerCallAuthorized(cp.serverId);
+
+    if (cp.isDm || !cp.serverId) {
+      srvCard.classList.add("hidden");
+    } else {
+      srvCard.classList.remove("hidden");
+      const srv = getServerById(cp.serverId);
+      const pill = $("call-perm-server-pill");
+      const desc = $("call-perm-server-desc");
+      const actions = $("call-perm-server-actions");
+      const reqBtn = $("btn-request-server-call-perm");
+
+      if (srvAllowed) {
+        pill.textContent = "Allowed";
+        pill.className = "perm-pill granted";
+        desc.textContent = srv?.require_call_permission
+          ? "You are authorized by this server to join voice and video calls."
+          : "This server allows all members to join voice and video calls automatically.";
+        actions.classList.add("hidden");
+      } else if (cp.serverRequested) {
+        pill.textContent = "Waiting for Admin/Mod";
+        pill.className = "perm-pill pending";
+        desc.textContent = "Permission request sent! As soon as an Admin or Mod approves you, the Join buttons below will unlock automatically.";
+        actions.classList.remove("hidden");
+        reqBtn.disabled = true;
+        reqBtn.querySelector("span").textContent = "Permission Requested...";
+      } else {
+        pill.textContent = "Permission Required";
+        pill.className = "perm-pill denied";
+        desc.textContent = `${srv?.name || "This server"} requires Admin or Mod permission before members can chat using voice or video calling.`;
+        actions.classList.remove("hidden");
+        reqBtn.disabled = false;
+        reqBtn.querySelector("span").textContent = "Ask Server Admin / Mod for Call Permission";
+      }
+    }
+
+    const micPill = $("call-perm-mic-pill");
+    micPill.textContent = cp.micGranted ? "Mic: Granted" : "Mic: Ask";
+    micPill.className = `perm-pill ${cp.micGranted ? "granted" : "pending"}`;
+
+    const camPill = $("call-perm-cam-pill");
+    camPill.textContent = cp.camGranted ? "Cam: Granted" : "Cam: Ask";
+    camPill.className = `perm-pill ${cp.camGranted ? "granted" : "pending"}`;
+
+    $("btn-join-voice-confirmed").disabled = !srvAllowed;
+    $("btn-join-video-confirmed").disabled = !srvAllowed;
+  }
+
+  async function requestCallPermDevices(wantVideo) {
+    const errEl = $("call-perm-error");
+    errEl.classList.add("hidden");
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      errEl.textContent = "This browser blocked mic/camera on plain HTTP LAN. Open via HTTPS (or localhost) for full mic/camera, or join in Listen-Only mode.";
+      errEl.classList.remove("hidden");
+      return null;
+    }
+
+    stopCallPermPreview(false);
+    try {
+      const constraints = {
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: wantVideo
+          ? { width: { ideal: 640, max: 960 }, height: { ideal: 360, max: 540 }, frameRate: { ideal: 20, max: 24 }, facingMode: state.rtc.facingMode }
+          : false,
+      };
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      state.callPerm.previewStream = stream;
+      state.callPerm.micGranted = stream.getAudioTracks().length > 0;
+      state.callPerm.camGranted = stream.getVideoTracks().length > 0;
+
+      if (state.callPerm.camGranted) {
+        const pv = $("perm-preview-video");
+        pv.srcObject = stream;
+        pv.classList.remove("hidden");
+        pv.play().catch(() => {});
+        $("perm-preview-placeholder").classList.add("hidden");
+      } else {
+        $("perm-preview-caption").textContent = "Microphone granted — speak to test your mic level";
+      }
+
+      // Live mic level meter
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx && stream.getAudioTracks().length > 0) {
+          const ctx = new AudioCtx();
+          const src = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 256;
+          src.connect(analyser);
+          state.callPerm.previewCtx = ctx;
+          const buf = new Uint8Array(analyser.frequencyBinCount);
+          state.callPerm.previewTimer = setInterval(() => {
+            analyser.getByteFrequencyData(buf);
+            let sum = 0;
+            for (let i = 0; i < buf.length; i++) sum += buf[i];
+            const pct = Math.min(100, Math.round((sum / buf.length) * 1.9));
+            $("perm-mic-meter-fill").style.width = `${pct}%`;
+          }, 90);
+        }
+      } catch (_) {}
+
+      refreshCallPermModalState();
+      return stream;
+    } catch (err) {
+      errEl.textContent = err?.name === "NotAllowedError"
+        ? "Permission denied in browser prompt. Please allow Microphone/Camera in Safari/Browser settings to speak or share video."
+        : `Device access error: ${err?.message || "No microphone/camera available"}`;
+      errEl.classList.remove("hidden");
+      refreshCallPermModalState();
+      return null;
+    }
+  }
+
+  async function requestServerCallPermissionAction() {
+    const cp = state.callPerm;
+    if (!cp.channelId || cp.isDm) return;
+
+    if (state.demoMode) {
+      cp.serverRequested = true;
+      refreshCallPermModalState();
+      showToast("Call permission request sent to Server Admin (Maya Lin)...", "info");
+      setTimeout(() => {
+        const srv = getServerById(cp.serverId);
+        if (srv) srv.my_can_call = 1;
+        cp.serverRequested = false;
+        showToast(`Maya Lin approved your Voice & Video call permission in ${srv?.name || "server"}!`, "success");
+        playChime("voice");
+        if (state.callPerm.open && Number(state.callPerm.serverId) === Number(cp.serverId)) {
+          refreshCallPermModalState();
+        }
+      }, 1800);
+      return;
+    }
+
+    try {
+      const res = await api("/api/rtc/permission/request", {
+        method: "POST",
+        body: { channel_id: cp.channelId, video: cp.preferredVideo },
+      });
+      cp.serverRequested = true;
+      refreshCallPermModalState();
+      showToast(res.message || "Call permission request sent to Server Admins & Mods", "info");
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  async function confirmJoinFromPermModal(wantVideo) {
+    const cp = state.callPerm;
+    if (!cp.channelId) return;
+    if (!cp.isDm && !isServerCallAuthorized(cp.serverId)) {
+      showToast("Please request Server Admin/Mod call permission first", "danger");
+      return;
+    }
+
+    // Acquire permissions directly inside the user click gesture if not already granted
+    let stream = cp.previewStream;
+    const needVideoTrack = wantVideo && (!stream || stream.getVideoTracks().length === 0);
+    const needAudioTrack = !stream || stream.getAudioTracks().length === 0;
+    if ((needAudioTrack || needVideoTrack) && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      stream = await requestCallPermDevices(wantVideo);
+    }
+
+    const chId = cp.channelId;
+    const title = cp.title;
+    const isDm = cp.isDm;
+    const dmPeerId = cp.dmPeerId;
+    const handedStream = state.callPerm.previewStream;
+    state.callPerm.previewStream = null;
+    closeCallPermissionModal(true);
+
+    await joinRtcCall(chId, title, isDm, dmPeerId, wantVideo, handedStream);
+  }
+
+  // =========================================================================
+  // DIRECT P2P WEBRTC AUDIO & VIDEO CALL ENGINE (ZERO IPAD SERVER MEDIA LOAD)
+  // =========================================================================
+  async function joinRtcCall(channelId, title, isDm = false, dmPeerId = null, startVideo = false, preAcquiredStream = null) {
+    channelId = Number(channelId);
+    if (state.rtc.channelId && Number(state.rtc.channelId) !== channelId) {
+      await leaveRtcCall(true);
+    }
+
+    state.rtc.channelId = channelId;
+    state.rtc.title = title;
+    state.rtc.isDm = isDm;
+    state.rtc.dmPeerId = dmPeerId;
+    state.rtc.muted = false;
+    state.rtc.deafened = false;
+    state.rtc.videoOn = Boolean(startVideo);
+    hideIncomingCallBanner();
+    playChime("voice");
+
+    // Reuse pre-authorized stream from permission modal or acquire fresh
+    let mediaNotice = "";
+    if (preAcquiredStream) {
+      stopLocalMedia();
+      if (!startVideo) {
+        preAcquiredStream.getVideoTracks().forEach((t) => {
+          t.stop();
+          preAcquiredStream.removeTrack(t);
+        });
+      }
+      state.rtc.localStream = preAcquiredStream;
+      state.rtc.videoOn = Boolean(startVideo && preAcquiredStream.getVideoTracks().length > 0);
+      preAcquiredStream.getAudioTracks().forEach((t) => { t.enabled = !state.rtc.muted; });
+      setupLocalVad(preAcquiredStream);
+    } else {
+      await acquireLocalMedia(startVideo).then((msg) => { mediaNotice = msg; });
+    }
+
+    const noticeEl = $("rtc-media-notice");
+    if (mediaNotice) {
+      noticeEl.textContent = mediaNotice;
+      noticeEl.classList.remove("hidden");
+    } else {
+      noticeEl.classList.add("hidden");
+    }
+
+    const myPeerInfo = {
+      id: state.user.id,
+      display_name: displayNameOf(state.user),
+      username: state.user.username,
+      avatar_color: state.user.avatar_color,
+      muted: state.rtc.muted,
+      video: state.rtc.videoOn,
+    };
+
+    if (state.demoMode) {
+      const existing = (state.rtc.rooms[String(channelId)] || []).filter((p) => Number(p.id) !== Number(state.user.id));
+      let simPeer = existing[0];
+      if (!simPeer) {
+        const dmPeer = isDm ? state.allUsers.find((u) => Number(u.id) === Number(dmPeerId)) : state.allUsers.find((u) => Number(u.id) !== Number(state.user.id));
+        if (dmPeer) {
+          simPeer = {
+            id: dmPeer.id,
+            display_name: displayNameOf(dmPeer),
+            username: dmPeer.username,
+            avatar_color: dmPeer.avatar_color,
+            muted: false,
+            video: false,
+          };
+        }
+      }
+      const roomList = [myPeerInfo];
+      if (simPeer) {
+        roomList.push(simPeer);
+        state.rtc.peers[simPeer.id] = { info: simPeer, pc: null, stream: null, iceQueue: [], speaking: false };
+      }
+      state.rtc.rooms[String(channelId)] = roomList;
+      startDemoSpeakingLoop();
+      renderRtcStage();
+      updateVoiceDock();
+      renderSidebar();
+      showToast(`Connected to ${title} (Direct P2P Demo)`, "success");
+      return;
+    }
+
+    try {
+      const res = await api("/api/rtc/join", {
+        method: "POST",
+        body: { channel_id: channelId, video: state.rtc.videoOn, muted: state.rtc.muted },
+      });
+      const existingPeers = res.peers || [];
+      state.rtc.rooms[String(channelId)] = [myPeerInfo, ...existingPeers];
+
+      // Establish direct P2P RTCPeerConnections with peers already in the room
+      for (const peer of existingPeers) {
+        await connectToRtcPeer(peer, true);
+      }
+
+      // If starting a DM call, ring the other participant
+      if (isDm && dmPeerId && existingPeers.length === 0) {
+        await api("/api/rtc/signal", {
+          method: "POST",
+          body: {
+            channel_id: channelId,
+            target_user_id: dmPeerId,
+            signal_type: "ring",
+            payload: { video: startVideo, title: displayNameOf(state.user) },
+          },
+        });
+        showToast("Ringing peer directly over Wi-Fi...", "info");
+      }
+
+      renderRtcStage();
+      updateVoiceDock();
+      renderSidebar();
+    } catch (err) {
+      await leaveRtcCall(true);
+      if (err.code === "CALL_PERMISSION_REQUIRED") {
+        const srv = getServerById(err.data?.server_id);
+        if (srv) srv.my_can_call = 0;
+        openCallPermissionModal(channelId, title, isDm, dmPeerId, startVideo, err.data?.server_id || null);
+      }
+      showToast(err.message, "danger");
+    }
+  }
+
+  async function acquireLocalMedia(wantVideo) {
+    stopLocalMedia();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      state.rtc.videoOn = false;
+      return "Browser is in non-secure HTTP context — joined in Listen-Only P2P mode (mic/camera require localhost or HTTPS on mobile Safari).";
+    }
+    try {
+      const constraints = {
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: wantVideo
+          ? { width: { ideal: 640, max: 960 }, height: { ideal: 360, max: 540 }, frameRate: { ideal: 20, max: 24 }, facingMode: state.rtc.facingMode }
+          : false,
+      };
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      state.rtc.localStream = stream;
+      state.rtc.videoOn = Boolean(wantVideo && stream.getVideoTracks().length > 0);
+      stream.getAudioTracks().forEach((t) => { t.enabled = !state.rtc.muted; });
+      setupLocalVad(stream);
+      return "";
+    } catch (err) {
+      if (wantVideo) {
+        try {
+          const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          state.rtc.localStream = audioStream;
+          state.rtc.videoOn = false;
+          setupLocalVad(audioStream);
+          return "Camera unavailable — connected with microphone audio only.";
+        } catch (_) {}
+      }
+      state.rtc.videoOn = false;
+      return "Microphone/camera permission not granted — joined in Listen-Only mode.";
+    }
+  }
+
+  function stopLocalMedia() {
+    if (state.rtc.vadTimer) {
+      clearInterval(state.rtc.vadTimer);
+      state.rtc.vadTimer = null;
+    }
+    if (state.rtc.audioCtx) {
+      state.rtc.audioCtx.close().catch(() => {});
+      state.rtc.audioCtx = null;
+      state.rtc.localAnalyser = null;
+    }
+    if (state.rtc.localStream) {
+      state.rtc.localStream.getTracks().forEach((t) => t.stop());
+      state.rtc.localStream = null;
+    }
+    state.rtc.localSpeaking = false;
+  }
+
+  function cleanupPeerEntry(entry) {
+    if (!entry) return;
+    if (entry.vadTimer) clearInterval(entry.vadTimer);
+    if (entry.audioCtx) entry.audioCtx.close().catch(() => {});
+    try { entry.pc?.close(); } catch (_) {}
+  }
+
+  function setupLocalVad(stream) {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx || stream.getAudioTracks().length === 0) return;
+      const ctx = new AudioCtx();
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      state.rtc.audioCtx = ctx;
+      state.rtc.localAnalyser = analyser;
+      const buf = new Uint8Array(analyser.frequencyBinCount);
+      state.rtc.vadTimer = setInterval(() => {
+        if (!state.rtc.localAnalyser || state.rtc.muted) {
+          if (state.rtc.localSpeaking) {
+            state.rtc.localSpeaking = false;
+            updateSpeakingClasses();
+          }
+          return;
+        }
+        state.rtc.localAnalyser.getByteFrequencyData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i];
+        const speaking = sum / buf.length > 18;
+        if (speaking !== state.rtc.localSpeaking) {
+          state.rtc.localSpeaking = speaking;
+          updateSpeakingClasses();
+        }
+      }, 180);
+    } catch (_) {}
+  }
+
+  function setupRemoteVad(entry) {
+    try {
+      if (entry.vadTimer || !entry.stream || entry.stream.getAudioTracks().length === 0) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const src = ctx.createMediaStreamSource(entry.stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      entry.audioCtx = ctx;
+      const buf = new Uint8Array(analyser.frequencyBinCount);
+      entry.vadTimer = setInterval(() => {
+        analyser.getByteFrequencyData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i];
+        const speaking = sum / buf.length > 16;
+        if (speaking !== entry.speaking) {
+          entry.speaking = speaking;
+          updateSpeakingClasses();
+        }
+      }, 200);
+    } catch (_) {}
+  }
+
+  function startDemoSpeakingLoop() {
+    if (state.rtc.demoSpeakTimer) clearInterval(state.rtc.demoSpeakTimer);
+    state.rtc.demoSpeakTimer = setInterval(() => {
+      if (!state.demoMode || !state.rtc.channelId) return;
+      Object.values(state.rtc.peers).forEach((p) => {
+        p.speaking = Math.random() > 0.55;
+      });
+      updateSpeakingClasses();
+    }, 1100);
+  }
+
+  function updateSpeakingClasses() {
+    const myTile = document.querySelector(`.rtc-tile[data-rtc-uid="${state.user?.id}"]`);
+    if (myTile) myTile.classList.toggle("is-speaking", state.rtc.localSpeaking);
+    Object.entries(state.rtc.peers).forEach(([uid, peer]) => {
+      const el = document.querySelector(`.rtc-tile[data-rtc-uid="${uid}"]`);
+      if (el) el.classList.toggle("is-speaking", Boolean(peer.speaking));
+    });
+  }
+
+  function createPeerConnection(peerInfo) {
+    // Zero external STUN/TURN — pure local LAN host ICE candidates (0% internet, 0% server media relay)
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    const entry = { info: peerInfo, pc, stream: new MediaStream(), iceQueue: [], speaking: false, audioCtx: null, vadTimer: null };
+    state.rtc.peers[peerInfo.id] = entry;
+
+    if (state.rtc.localStream) {
+      state.rtc.localStream.getTracks().forEach((track) => {
+        pc.addTrack(track, state.rtc.localStream);
+      });
+    }
+
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate && state.rtc.channelId && !state.demoMode) {
+        api("/api/rtc/signal", {
+          method: "POST",
+          body: {
+            channel_id: state.rtc.channelId,
+            target_user_id: peerInfo.id,
+            signal_type: "ice",
+            payload: ev.candidate,
+          },
+        }).catch(() => {});
+      }
+    };
+
+    pc.ontrack = (ev) => {
+      const addIfMissing = (track) => {
+        if (!entry.stream.getTracks().some((existing) => existing.id === track.id)) {
+          entry.stream.addTrack(track);
+        }
+      };
+      if (ev.streams[0]) {
+        ev.streams[0].getTracks().forEach(addIfMissing);
+      } else if (ev.track) {
+        addIfMissing(ev.track);
+      }
+      if (entry.stream.getAudioTracks().length > 0) {
+        setupRemoteVad(entry);
+      }
+      renderRtcStage();
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "failed" || pc.connectionState === "closed") {
+        pc.close();
+      }
+    };
+
+    return entry;
+  }
+
+  async function connectToRtcPeer(peerInfo, shouldOffer) {
+    if (Number(peerInfo.id) === Number(state.user.id)) return;
+    let entry = state.rtc.peers[peerInfo.id];
+    if (!entry) entry = createPeerConnection(peerInfo);
+    else entry.info = peerInfo;
+
+    if (shouldOffer) {
+      try {
+        const offer = await entry.pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
+        await entry.pc.setLocalDescription(offer);
+        await api("/api/rtc/signal", {
+          method: "POST",
+          body: {
+            channel_id: state.rtc.channelId,
+            target_user_id: peerInfo.id,
+            signal_type: "offer",
+            payload: offer,
+          },
+        });
+      } catch (_) {}
+    }
+    renderRtcStage();
+  }
+
+  async function handleRtcPeerJoined({ channel_id, peer }) {
+    const key = String(channel_id);
+    const list = (state.rtc.rooms[key] || []).filter((p) => Number(p.id) !== Number(peer.id));
+    list.push(peer);
+    state.rtc.rooms[key] = list;
+    renderSidebar();
+
+    if (Number(state.rtc.channelId) === Number(channel_id) && Number(peer.id) !== Number(state.user.id)) {
+      const shouldOffer = Number(state.user.id) > Number(peer.id);
+      await connectToRtcPeer(peer, shouldOffer);
+      playChime("voice");
+    }
+  }
+
+  function handleRtcPeerLeft({ channel_id, user_id }) {
+    const key = String(channel_id);
+    if (state.rtc.rooms[key]) {
+      state.rtc.rooms[key] = state.rtc.rooms[key].filter((p) => Number(p.id) !== Number(user_id));
+      if (state.rtc.rooms[key].length === 0) delete state.rtc.rooms[key];
+    }
+    if (Number(state.rtc.channelId) === Number(channel_id) && state.rtc.peers[user_id]) {
+      cleanupPeerEntry(state.rtc.peers[user_id]);
+      delete state.rtc.peers[user_id];
+      renderRtcStage();
+    }
+    renderSidebar();
+  }
+
+  function handleRtcPeerState({ channel_id, user_id, muted, video }) {
+    const key = String(channel_id);
+    (state.rtc.rooms[key] || []).forEach((p) => {
+      if (Number(p.id) === Number(user_id)) {
+        p.muted = muted;
+        p.video = video;
+      }
+    });
+    if (state.rtc.peers[user_id]) {
+      state.rtc.peers[user_id].info.muted = muted;
+      state.rtc.peers[user_id].info.video = video;
+      renderRtcStage();
+    }
+  }
+
+  async function handleRtcSignal(d) {
+    const { channel_id, from_user_id, from_display_name, from_avatar_color, signal_type, payload } = d;
+
+    if (signal_type === "ring") {
+      if (Number(state.rtc.channelId) === Number(channel_id)) return;
+      state.rtc.incomingCall = {
+        channel_id,
+        from_user_id,
+        display_name: from_display_name,
+        avatar_color: from_avatar_color || "#5865F2",
+        video: Boolean(payload?.video),
+      };
+      $("incoming-call-avatar").textContent = initials(from_display_name);
+      $("incoming-call-avatar").style.background = from_avatar_color || "#5865F2";
+      $("incoming-call-name").textContent = from_display_name;
+      $("incoming-call-type").textContent = payload?.video ? "Incoming P2P Video Call..." : "Incoming P2P Voice Call...";
+      $("incoming-call-banner").classList.remove("hidden");
+      playChime("ring");
+      return;
+    }
+
+    if (signal_type === "decline") {
+      showToast(`${from_display_name} declined the call`, "info");
+      return;
+    }
+
+    if (Number(state.rtc.channelId) !== Number(channel_id)) return;
+
+    let entry = state.rtc.peers[from_user_id];
+    if (!entry) {
+      const peerInfo = { id: from_user_id, display_name: from_display_name, username: from_display_name, avatar_color: from_avatar_color || "#5865F2", muted: false, video: false };
+      entry = createPeerConnection(peerInfo);
+    }
+
+    try {
+      if (signal_type === "offer") {
+        await entry.pc.setRemoteDescription(new RTCSessionDescription(payload));
+        while (entry.iceQueue.length) {
+          await entry.pc.addIceCandidate(new RTCIceCandidate(entry.iceQueue.shift()));
+        }
+        const answer = await entry.pc.createAnswer();
+        await entry.pc.setLocalDescription(answer);
+        await api("/api/rtc/signal", {
+          method: "POST",
+          body: { channel_id, target_user_id: from_user_id, signal_type: "answer", payload: answer },
+        });
+      } else if (signal_type === "answer") {
+        await entry.pc.setRemoteDescription(new RTCSessionDescription(payload));
+        while (entry.iceQueue.length) {
+          await entry.pc.addIceCandidate(new RTCIceCandidate(entry.iceQueue.shift()));
+        }
+      } else if (signal_type === "ice" && payload) {
+        if (entry.pc.remoteDescription) {
+          await entry.pc.addIceCandidate(new RTCIceCandidate(payload));
+        } else {
+          entry.iceQueue.push(payload);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function hideIncomingCallBanner() {
+    state.rtc.incomingCall = null;
+    $("incoming-call-banner").classList.add("hidden");
+  }
+
+  async function toggleRtcMute() {
+    state.rtc.muted = !state.rtc.muted;
+    if (state.rtc.localStream) {
+      state.rtc.localStream.getAudioTracks().forEach((t) => { t.enabled = !state.rtc.muted; });
+    }
+    syncMyRtcState();
+  }
+
+  async function attachLocalVideoTrack(facingMode) {
+    const camStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640, max: 960 }, height: { ideal: 360, max: 540 }, frameRate: { ideal: 20, max: 24 }, facingMode },
+    });
+    const vTrack = camStream.getVideoTracks()[0];
+    if (!state.rtc.localStream) {
+      state.rtc.localStream = new MediaStream();
+    }
+    state.rtc.localStream.getVideoTracks().forEach((t) => {
+      t.stop();
+      state.rtc.localStream.removeTrack(t);
+    });
+    state.rtc.localStream.addTrack(vTrack);
+    state.rtc.videoOn = true;
+
+    for (const [uid, entry] of Object.entries(state.rtc.peers)) {
+      if (!entry.pc) continue;
+      const sender = entry.pc.getSenders().find((s) => s.track && s.track.kind === "video");
+      if (sender) {
+        await sender.replaceTrack(vTrack);
+      } else {
+        entry.pc.addTrack(vTrack, state.rtc.localStream);
+        const offer = await entry.pc.createOffer();
+        await entry.pc.setLocalDescription(offer);
+        await api("/api/rtc/signal", {
+          method: "POST",
+          body: { channel_id: state.rtc.channelId, target_user_id: Number(uid), signal_type: "offer", payload: offer },
+        }).catch(() => {});
+      }
+    }
+  }
+
+  async function toggleRtcCamera() {
+    const nextVideo = !state.rtc.videoOn;
+    if (nextVideo) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast("Camera requires localhost or HTTPS in this browser", "danger");
+        return;
+      }
+      try {
+        await attachLocalVideoTrack(state.rtc.facingMode);
+      } catch (_) {
+        showToast("Could not access camera — check browser camera permission", "danger");
+        return;
+      }
+    } else {
+      state.rtc.videoOn = false;
+      if (state.rtc.localStream) {
+        state.rtc.localStream.getVideoTracks().forEach((t) => {
+          t.stop();
+          state.rtc.localStream.removeTrack(t);
+        });
+      }
+    }
+    syncMyRtcState();
+  }
+
+  async function flipRtcCamera() {
+    if (!state.rtc.videoOn || !navigator.mediaDevices?.getUserMedia) return;
+    const nextFacing = state.rtc.facingMode === "user" ? "environment" : "user";
+    try {
+      await attachLocalVideoTrack(nextFacing);
+      state.rtc.facingMode = nextFacing;
+      renderRtcStage();
+    } catch (_) {
+      showToast("Only one camera available on this device", "info");
+    }
+  }
+
+  function toggleRtcDeafen() {
+    state.rtc.deafened = !state.rtc.deafened;
+    document.querySelectorAll("#rtc-video-grid video[data-remote-media='1'], #rtc-video-grid audio[data-remote-media='1']").forEach((el) => {
+      el.muted = state.rtc.deafened;
+    });
+    renderRtcControls();
+  }
+
+  function syncMyRtcState() {
+    if (state.rtc.channelId) {
+      const list = state.rtc.rooms[String(state.rtc.channelId)] || [];
+      list.forEach((p) => {
+        if (Number(p.id) === Number(state.user.id)) {
+          p.muted = state.rtc.muted;
+          p.video = state.rtc.videoOn;
+        }
+      });
+      if (!state.demoMode) {
+        api("/api/rtc/state", {
+          method: "POST",
+          body: { channel_id: state.rtc.channelId, muted: state.rtc.muted, video: state.rtc.videoOn },
+        }).catch(() => {});
+      }
+    }
+    renderRtcStage();
+    updateVoiceDock();
+  }
+
+  async function leaveRtcCall(silent = false) {
+    const cid = state.rtc.channelId;
+    if (state.rtc.demoSpeakTimer) {
+      clearInterval(state.rtc.demoSpeakTimer);
+      state.rtc.demoSpeakTimer = null;
+    }
+    Object.values(state.rtc.peers).forEach(cleanupPeerEntry);
+    state.rtc.peers = {};
+    stopLocalMedia();
+
+    if (cid) {
+      const key = String(cid);
+      if (state.rtc.rooms[key] && state.user) {
+        state.rtc.rooms[key] = state.rtc.rooms[key].filter((p) => Number(p.id) !== Number(state.user.id));
+        if (state.rtc.rooms[key].length === 0) delete state.rtc.rooms[key];
+      }
+      if (!state.demoMode) {
+        api("/api/rtc/leave", { method: "POST", body: { channel_id: cid } }).catch(() => {});
+      }
+    }
+
+    state.rtc.channelId = null;
+    state.rtc.title = "";
+    state.rtc.expanded = false;
+    state.rtc.videoOn = false;
+    state.rtc.muted = false;
+    state.rtc.deafened = false;
+
+    renderRtcStage();
+    updateVoiceDock();
+    renderSidebar();
+    if (!silent && cid) showToast("Disconnected from P2P call", "info");
+  }
+
+  function renderRtcStage() {
+    const stage = $("rtc-call-stage");
+    if (!state.rtc.channelId) {
+      stage.classList.add("hidden");
+      stage.classList.remove("is-expanded");
+      $("message-feed").classList.remove("hidden");
+      return;
+    }
+    stage.classList.remove("hidden");
+    stage.classList.toggle("is-expanded", state.rtc.expanded);
+    $("message-feed").classList.toggle("hidden", state.rtc.expanded);
+    $("rtc-stage-title").textContent = state.rtc.title || "P2P Call";
+
+    const grid = $("rtc-video-grid");
+    grid.innerHTML = "";
+
+    // Tile 1: Local User
+    const myName = displayNameOf(state.user);
+    const localTile = document.createElement("div");
+    localTile.className = `rtc-tile ${state.rtc.localSpeaking ? "is-speaking" : ""}`;
+    localTile.dataset.rtcUid = String(state.user.id);
+
+    const hasLocalVid = state.rtc.videoOn && state.rtc.localStream && state.rtc.localStream.getVideoTracks().length > 0;
+    if (hasLocalVid) {
+      const vid = document.createElement("video");
+      vid.autoplay = true;
+      vid.playsInline = true;
+      vid.muted = true;
+      if (state.rtc.facingMode === "user") vid.className = "is-mirror";
+      vid.srcObject = state.rtc.localStream;
+      localTile.appendChild(vid);
+      vid.play().catch(() => {});
+    } else {
+      localTile.innerHTML = `
+        <div class="rtc-tile-avatar">
+          <div class="avatar-wrap size-64">
+            <div class="avatar-circle md" style="background:${escapeAttr(state.user.avatar_color || "#5865F2")}">${escapeHtml(initials(myName))}</div>
+          </div>
+        </div>
+      `;
+    }
+    const myLbl = document.createElement("div");
+    myLbl.className = "rtc-tile-label";
+    myLbl.innerHTML = `<span>${escapeHtml(myName)} (You)</span>${state.rtc.muted ? `<span class="rtc-tile-muted"><svg width="13" height="13"><use href="#icon-mic-off"/></svg></span>` : ""}`;
+    localTile.appendChild(myLbl);
+    grid.appendChild(localTile);
+
+    // Remote Peer Tiles
+    Object.entries(state.rtc.peers).forEach(([uid, entry]) => {
+      const pName = displayNameOf(entry.info);
+      const tile = document.createElement("div");
+      tile.className = `rtc-tile ${entry.speaking ? "is-speaking" : ""}`;
+      tile.dataset.rtcUid = String(uid);
+
+      const hasRemoteVid = entry.stream && entry.stream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled);
+      if (hasRemoteVid) {
+        const vid = document.createElement("video");
+        vid.autoplay = true;
+        vid.playsInline = true;
+        vid.muted = state.rtc.deafened;
+        vid.dataset.remoteMedia = "1";
+        vid.srcObject = entry.stream;
+        tile.appendChild(vid);
+        vid.play().catch(() => {});
+      } else {
+        tile.innerHTML = `
+          <div class="rtc-tile-avatar">
+            <div class="avatar-wrap size-64">
+              <div class="avatar-circle md" style="background:${escapeAttr(entry.info.avatar_color || "#23A55A")}">${escapeHtml(initials(pName))}</div>
+            </div>
+          </div>
+        `;
+        if (entry.stream && entry.stream.getAudioTracks().length > 0) {
+          const aud = document.createElement("audio");
+          aud.autoplay = true;
+          aud.muted = state.rtc.deafened;
+          aud.dataset.remoteMedia = "1";
+          aud.srcObject = entry.stream;
+          tile.appendChild(aud);
+          aud.play().catch(() => {});
+        }
+      }
+
+      const lbl = document.createElement("div");
+      lbl.className = "rtc-tile-label";
+      lbl.innerHTML = `<span>${escapeHtml(pName)}</span>${entry.info.muted ? `<span class="rtc-tile-muted"><svg width="13" height="13"><use href="#icon-mic-off"/></svg></span>` : ""}`;
+      tile.appendChild(lbl);
+      grid.appendChild(tile);
+    });
+
+    renderRtcControls();
+  }
+
+  function renderRtcControls() {
+    const micBtn = $("btn-rtc-mic");
+    micBtn.classList.toggle("is-muted", state.rtc.muted);
+    micBtn.innerHTML = `<svg width="19" height="19"><use href="${state.rtc.muted ? "#icon-mic-off" : "#icon-mic"}"/></svg>`;
+
+    const camBtn = $("btn-rtc-cam");
+    camBtn.classList.toggle("is-active", state.rtc.videoOn);
+    camBtn.innerHTML = `<svg width="19" height="19"><use href="${state.rtc.videoOn ? "#icon-video" : "#icon-video-off"}"/></svg>`;
+
+    $("btn-rtc-flip").classList.toggle("hidden", !state.rtc.videoOn);
+
+    const deafBtn = $("btn-rtc-deafen");
+    deafBtn.classList.toggle("is-muted", state.rtc.deafened);
+  }
+
+  function updateVoiceDock() {
+    const bar = $("voice-status-bar");
+    if (!state.rtc.channelId) {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    $("voice-status-heading").textContent = state.rtc.videoOn ? "P2P Video Connected" : "P2P Voice Connected";
+    $("voice-status-label").textContent = state.rtc.title;
+
+    const dMic = $("btn-dock-mic");
+    dMic.classList.toggle("is-muted", state.rtc.muted);
+    dMic.innerHTML = `<svg width="17" height="17"><use href="${state.rtc.muted ? "#icon-mic-off" : "#icon-mic"}"/></svg>`;
+
+    const dCam = $("btn-dock-cam");
+    dCam.innerHTML = `<svg width="17" height="17"><use href="${state.rtc.videoOn ? "#icon-video" : "#icon-video-off"}"/></svg>`;
+  }
+
+  // =========================================================================
+  // MEMBER LIST (COLUMN 4) & USER POPOUT
+  // =========================================================================
+  function renderMembersList() {
+    const container = $("member-list-content");
+    if (state.activeServerId === null) {
+      container.innerHTML = "";
+      return;
+    }
+    const online = state.activeMembers.filter((m) => m.status !== "offline");
+    const offline = state.activeMembers.filter((m) => m.status === "offline");
+
+    const renderGroup = (title, list, isOffline) => {
+      if (list.length === 0) return "";
+      let html = `<div class="member-group-label">${title} — ${list.length}</div>`;
+      for (const m of list) {
+        const dn = displayNameOf(m);
+        const roleIcon = m.is_owner || m.role === "admin"
+          ? `<span class="owner-crown" title="Server Admin"><svg width="14" height="14"><use href="#icon-crown"/></svg></span>`
+          : m.role === "mod"
+          ? `<span class="role-badge mod">MOD</span>`
+          : "";
+        html += `
+          <div class="member-row ${isOffline ? "is-offline" : ""}" data-user-popout="${m.id}">
+            <div class="avatar-wrap size-32">
+              <div class="avatar-circle" style="background:${escapeAttr(m.avatar_color || "#5865F2")}">${escapeHtml(initials(dn))}</div>
+              <span class="status-svg-badge cutout-members">${statusSvg(m.status)}</span>
+            </div>
+            <div class="member-row-info">
+              <div class="member-row-name"><span>${escapeHtml(dn)}</span>${roleIcon}</div>
+              <div class="member-row-status">${escapeHtml(m.custom_status || handleOf(m))}</div>
+            </div>
+          </div>
+        `;
+      }
+      return html;
+    };
+
+    container.innerHTML = renderGroup("Online", online, false) + renderGroup("Offline", offline, true);
+  }
+
+  function showUserPopout(userId, anchorEl) {
+    const u =
+      state.activeMembers.find((m) => Number(m.id) === Number(userId)) ||
+      state.allUsers.find((m) => Number(m.id) === Number(userId)) ||
+      (state.user && Number(state.user.id) === Number(userId) ? state.user : null);
+    if (!u) return;
+
+    const dn = displayNameOf(u);
+    const pop = $("user-popout");
+    $("popout-banner").style.background = u.banner_color || u.avatar_color || "#5865F2";
+    const av = $("popout-avatar");
+    av.textContent = initials(dn);
+    av.style.background = u.avatar_color || "#5865F2";
+    $("popout-status-badge").innerHTML = statusSvg(u.status);
+    $("popout-display-name").textContent = dn;
+    $("popout-handle").textContent = `${handleOf(u)} · #${u.discriminator || "0001"}`;
+
+    const roleEl = $("popout-role-badge");
+    if (u.is_owner || u.role === "admin") {
+      roleEl.textContent = "ADMIN";
+      roleEl.className = "role-badge admin";
+    } else if (u.role === "mod") {
+      roleEl.textContent = "MOD";
+      roleEl.className = "role-badge mod";
+    } else {
+      roleEl.className = "role-badge hidden";
+    }
+
+    const cs = $("popout-custom-status");
+    if (u.custom_status) {
+      cs.textContent = u.custom_status;
+      cs.classList.remove("hidden");
+    } else {
+      cs.classList.add("hidden");
+    }
+    $("popout-bio").textContent = u.bio || "No bio set yet.";
+
+    const isMe = state.user && Number(u.id) === Number(state.user.id);
+    $("popout-actions").classList.toggle("hidden", isMe);
+    if (!isMe) {
+      const rel = state.friends.find((f) => Number(f.id) === Number(u.id));
+      $("popout-btn-dm").dataset.uid = u.id;
+      $("popout-btn-call").dataset.uid = u.id;
+      const frBtn = $("popout-btn-friend");
+      frBtn.dataset.uid = u.id;
+      if (rel?.rel_status === "accepted") frBtn.textContent = "Friends";
+      else if (rel?.rel_status === "pending_out") frBtn.textContent = "Requested";
+      else if (rel?.rel_status === "pending_in") frBtn.textContent = "Accept";
+      else frBtn.textContent = "Add Friend";
+    }
+
+    pop.classList.remove("hidden");
+    const rect = anchorEl.getBoundingClientRect();
+    let left = rect.right + 12;
+    if (left + 310 > window.innerWidth) left = Math.max(12, rect.left - 312);
+    let top = rect.top;
+    if (top + 340 > window.innerHeight) top = Math.max(12, window.innerHeight - 350);
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+  }
+
+  // =========================================================================
+  // FRIENDS & DIRECT MESSAGES
+  // =========================================================================
+  function renderFriendsView() {
+    const pendingIn = state.friends.filter((f) => f.rel_status === "pending_in").length;
+    const badge = $("pending-badge");
+    badge.textContent = String(pendingIn);
+    badge.classList.toggle("hidden", pendingIn === 0);
+
+    document.querySelectorAll(".friends-tab").forEach((b) => {
+      b.classList.toggle("active", b.dataset.ftab === state.activeFriendsTab);
+    });
+
+    const body = $("friends-body");
+    if (state.activeFriendsTab === "add") {
+      body.innerHTML = `
+        <div class="add-friend-panel">
+          <h3>Add Friend on Wi-Fi</h3>
+          <p>Enter their Localcord @username or Display Name to connect.</p>
+          <form id="form-add-friend" class="add-friend-bar">
+            <input id="add-friend-input" type="text" placeholder="e.g. @maya_lin" required />
+            <button type="submit" class="btn-primary compact">Send Request</button>
+          </form>
+        </div>
+      `;
+      $("form-add-friend").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const val = $("add-friend-input").value.trim();
+        if (!val) return;
+        await sendFriendRequest({ username: val });
+        $("add-friend-input").value = "";
+      });
+      return;
+    }
+
+    let list = [];
+    let label = "";
+    if (state.activeFriendsTab === "online") {
+      list = state.friends.filter((f) => f.rel_status === "accepted" && f.status !== "offline");
+      label = `Online — ${list.length}`;
+    } else if (state.activeFriendsTab === "all") {
+      list = state.friends.filter((f) => f.rel_status === "accepted");
+      label = `All Friends — ${list.length}`;
+    } else if (state.activeFriendsTab === "pending") {
+      list = state.friends.filter((f) => f.rel_status === "pending_in" || f.rel_status === "pending_out");
+      label = `Pending — ${list.length}`;
+    } else {
+      list = state.allUsers.filter((u) => Number(u.id) !== Number(state.user?.id));
+      label = `Registered Users on LAN — ${list.length}`;
+    }
+
+    if (list.length === 0) {
+      body.innerHTML = `<div class="friends-section-label">${label}</div><div class="empty-state"><svg width="36" height="36"><use href="#icon-members"/></svg><p>Nothing to show here yet.</p></div>`;
+      return;
+    }
+
+    body.innerHTML = `<div class="friends-section-label">${label}</div>` + list.map((u) => {
+      const dn = displayNameOf(u);
+      const rel = state.friends.find((f) => Number(f.id) === Number(u.id));
+      const relStatus = u.rel_status || rel?.rel_status || null;
+      let actions = "";
+      if (relStatus === "pending_in") {
+        actions = `
+          <button class="round-action-btn accept" type="button" data-friend-accept="${u.id}" title="Accept"><svg width="18" height="18"><use href="#icon-check"/></svg></button>
+          <button class="round-action-btn danger" type="button" data-friend-remove="${u.id}" title="Decline"><svg width="16" height="16"><use href="#icon-close"/></svg></button>
+        `;
+      } else if (relStatus === "pending_out") {
+        actions = `<button class="round-action-btn danger" type="button" data-friend-remove="${u.id}" title="Cancel Request"><svg width="16" height="16"><use href="#icon-close"/></svg></button>`;
+      } else if (relStatus === "accepted") {
+        actions = `
+          <button class="round-action-btn" type="button" data-open-dm="${u.id}" title="Message"><svg width="17" height="17"><use href="#icon-chat"/></svg></button>
+          <button class="round-action-btn" type="button" data-call-dm="${u.id}" title="Voice Call"><svg width="17" height="17"><use href="#icon-phone"/></svg></button>
+          <button class="round-action-btn danger" type="button" data-friend-remove="${u.id}" title="Remove Friend"><svg width="16" height="16"><use href="#icon-trash"/></svg></button>
+        `;
+      } else {
+        actions = `
+          <button class="round-action-btn" type="button" data-open-dm="${u.id}" title="Direct Message"><svg width="17" height="17"><use href="#icon-chat"/></svg></button>
+          <button class="round-action-btn accept" type="button" data-friend-add="${u.id}" title="Add Friend"><svg width="17" height="17"><use href="#icon-invite"/></svg></button>
+        `;
+      }
+      return `
+        <div class="friend-row">
+          <div class="friend-row-left" data-user-popout="${u.id}">
+            <div class="avatar-wrap size-40">
+              <div class="avatar-circle" style="background:${escapeAttr(u.avatar_color || "#5865F2")}">${escapeHtml(initials(dn))}</div>
+              <span class="status-svg-badge cutout-stage">${statusSvg(u.status)}</span>
+            </div>
+            <div>
+              <div><span class="friend-row-name">${escapeHtml(dn)}</span><span class="friend-row-discrim">${escapeHtml(handleOf(u))}</span></div>
+              <div class="friend-row-sub">${escapeHtml(u.custom_status || statusLabel(u.status))}</div>
+            </div>
+          </div>
+          <div class="friend-row-actions">${actions}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  async function openDirectMessage(peerId, startVoiceCall = false) {
+    peerId = Number(peerId);
+    if (state.demoMode) {
+      let dm = state.dms.find((d) => Number(d.peer_id) === peerId);
+      if (!dm) {
+        const peer = state.allUsers.find((u) => Number(u.id) === peerId);
+        if (!peer) return;
+        dm = {
+          id: ++demoNextId, type: "dm", peer_id: peer.id, peer_display_name: displayNameOf(peer),
+          peer_username: peer.username, peer_discriminator: peer.discriminator,
+          peer_avatar_color: peer.avatar_color, peer_banner_color: peer.banner_color,
+          peer_status: peer.status, peer_custom_status: peer.custom_status, peer_bio: peer.bio,
+        };
+        state.dms.unshift(dm);
+        demoStore.messagesByChannel[dm.id] = [];
+      }
+      await selectChannel(dm.id);
+      if (startVoiceCall) openCallPermissionModal(dm.id, `DM Call · ${displayNameOf(dm)}`, true, dm.peer_id, false, null);
+      return;
+    }
+
+    try {
+      const data = await api("/api/dms/open", { method: "POST", body: { peer_id: peerId } });
+      if (!state.dms.some((d) => Number(d.id) === Number(data.dm.id))) {
+        state.dms.unshift(data.dm);
+      }
+      await selectChannel(data.dm.id);
+      if (startVoiceCall) openCallPermissionModal(data.dm.id, `DM Call · ${displayNameOf(data.dm)}`, true, data.dm.peer_id, false, null);
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  async function sendFriendRequest(payload) {
+    if (state.demoMode) {
+      const target = payload.user_id
+        ? state.allUsers.find((u) => Number(u.id) === Number(payload.user_id))
+        : state.allUsers.find((u) => u.username.toLowerCase() === String(payload.username).replace(/^@/, "").toLowerCase() || u.display_name.toLowerCase() === String(payload.username).toLowerCase());
+      if (!target || target.id === state.user.id) {
+        showToast("User not found on LAN", "danger");
+        return;
+      }
+      state.friends = state.friends.filter((f) => f.id !== target.id);
+      state.friends.push({ ...target, rel_status: "pending_out" });
+      showToast(`Friend request sent to ${displayNameOf(target)}`, "success");
+      renderFriendsView();
+      return;
+    }
+    try {
+      await api("/api/friends/request", { method: "POST", body: payload });
+      showToast("Friend request sent", "success");
+      await refreshBootstrapSilent();
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  // =========================================================================
+  // DISCOVER ALL CREATED LAN SERVERS & ADMIN/MOD ACCESS CONTROL
+  // =========================================================================
+  async function loadDiscoverServers() {
+    if (state.demoMode) {
+      state.discoverServers = demoStore.discover.slice();
+      renderDiscoverGrid();
+      return;
+    }
+    try {
+      const data = await api("/api/servers/discover");
+      state.discoverServers = data.servers || [];
+      renderDiscoverGrid();
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  function renderDiscoverGrid() {
+    const grid = $("discover-grid");
+    if (state.discoverServers.length === 0) {
+      grid.innerHTML = `<div class="empty-state"><svg width="36" height="36"><use href="#icon-compass"/></svg><p>No servers have been created on this Wi-Fi network yet.</p></div>`;
+      return;
+    }
+    grid.innerHTML = state.discoverServers.map((s) => {
+      const isApproval = Boolean(s.require_approval);
+      const badgeHtml = isApproval
+        ? `<span class="discover-access-badge approval"><svg width="11" height="11"><use href="#icon-lock"/></svg>Admin / Mod Approval</span>`
+        : `<span class="discover-access-badge open"><svg width="11" height="11"><use href="#icon-unlock"/></svg>Open Auto-Join</span>`;
+
+      let actionBtn = "";
+      if (s.joined) {
+        actionBtn = `<button class="btn-ghost" type="button" data-discover-open="${s.id}">Open Server</button>`;
+      } else if (s.pending_request) {
+        actionBtn = `<button class="btn-ghost" type="button" disabled>Pending Approval</button>`;
+      } else if (isApproval) {
+        actionBtn = `<button class="btn-primary compact" type="button" data-discover-join="${s.id}">Request to Join</button>`;
+      } else {
+        actionBtn = `<button class="btn-primary green compact" type="button" data-discover-join="${s.id}">Join Automatically</button>`;
+      }
+
+      return `
+        <div class="discover-card">
+          <div class="discover-banner" style="background:${escapeAttr(s.banner_color || "#5865F2")}">
+            <div class="discover-icon-badge">${escapeHtml(s.icon || initials(s.name))}</div>
+          </div>
+          <div class="discover-card-body">
+            <h4>${escapeHtml(s.name)}</h4>
+            <div class="discover-card-meta-row">
+              ${badgeHtml}
+              <span class="discover-owner-tag">Host: ${escapeHtml(s.owner_display_name || s.owner_username || "Admin")}</span>
+            </div>
+            <p>${escapeHtml(s.description || "Localcord Wi-Fi community server.")}</p>
+            <div class="discover-card-foot">
+              <span>${s.member_count || 1} ${(s.member_count || 1) === 1 ? "member" : "members"}</span>
+              ${actionBtn}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  async function joinServerAction(payload) {
+    if (state.demoMode) {
+      const target = payload.server_id
+        ? demoStore.discover.find((s) => Number(s.id) === Number(payload.server_id))
+        : demoStore.discover.find((s) => s.invite_code.toUpperCase() === String(payload.invite_code || "").toUpperCase());
+      if (!target) {
+        showToast("Server or invite code not found", "danger");
+        return;
+      }
+      if (target.joined) {
+        selectServer(target.id);
+        return;
+      }
+      if (target.require_approval) {
+        target.pending_request = 1;
+        showToast(`Join request sent to ${target.name} Admins & Mods`, "info");
+        renderDiscoverGrid();
+        return;
+      }
+      // Open Auto-Join!
+      target.joined = 1;
+      target.member_count += 1;
+      const newSrv = { ...target, owner_id: 6, my_role: "member", pending_requests_count: 0 };
+      state.servers.push(newSrv);
+      const chId = ++demoNextId;
+      state.channels.push(
+        { id: chId, server_id: target.id, name: "general", type: "text", category: "TEXT CHANNELS", topic: target.description },
+        { id: ++demoNextId, server_id: target.id, name: "Voice Room", type: "voice", category: "VOICE CHANNELS", topic: "Direct P2P room" }
+      );
+      demoStore.membersByServer[target.id] = [
+        { ...state.allUsers[5], role: "admin", is_owner: true },
+        { ...state.user, role: "member", is_owner: false },
+      ];
+      demoStore.messagesByChannel[chId] = [{
+        id: ++demoNextId, channel_id: chId, user_id: state.allUsers[5].id,
+        display_name: state.allUsers[5].display_name, username: state.allUsers[5].username,
+        discriminator: state.allUsers[5].discriminator, avatar_color: state.allUsers[5].avatar_color,
+        content: `Welcome to **${target.name}**! Auto-join is enabled here.`,
+        created_at: Math.floor(Date.now() / 1000), pinned: 0, edited: 0, reactions: [], poll: null, reply_preview: null, attachment: null,
+      }];
+      closeModal("serverModal");
+      renderGuildRail();
+      await selectServer(target.id);
+      showToast(`Joined ${target.name} automatically!`, "success");
+      return;
+    }
+
+    try {
+      const data = await api("/api/servers/join", { method: "POST", body: payload });
+      closeModal("serverModal");
+      if (data.status === "pending") {
+        showToast(data.message || "Join request sent to server Admins & Mods", "info");
+        if (state.activeView === "discover") loadDiscoverServers();
+        return;
+      }
+      if (!state.servers.some((s) => Number(s.id) === Number(data.server.id))) {
+        state.servers.push(data.server);
+      }
+      (data.channels || []).forEach((ch) => {
+        if (!state.channels.some((c) => Number(c.id) === Number(ch.id))) state.channels.push(ch);
+      });
+      renderGuildRail();
+      await selectServer(data.server.id);
+      showToast(`Joined ${data.server.name}`, "success");
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  // =========================================================================
+  // SERVER SETTINGS & ADMIN/MOD ACCESS MODAL
+  // =========================================================================
+  async function openServerSettingsModal(initialTab = "access") {
+    const srv = getServerById(state.activeServerId);
+    if (!srv || !canManageServer(srv)) return;
+
+    $("srv-settings-title").textContent = srv.name;
+    $("edit-server-name").value = srv.name;
+    $("edit-server-desc").value = srv.description || "";
+    $("edit-server-require-approval").checked = Boolean(srv.require_approval);
+    $("edit-server-require-call-perm").checked = srv.require_call_permission !== undefined ? Boolean(srv.require_call_permission) : true;
+
+    setServerSettingsTab(initialTab);
+    openModal("serverSettingsModal");
+    await loadServerAdminData(srv.id);
+  }
+
+  function setServerSettingsTab(tab) {
+    document.querySelectorAll("[data-srvtab]").forEach((b) => b.classList.toggle("active", b.dataset.srvtab === tab));
+    ["access", "add-users", "requests", "members"].forEach((t) => {
+      $(`srv-panel-${t}`).classList.toggle("hidden", t !== tab);
+    });
+  }
+
+  async function loadServerAdminData(serverId) {
+    await loadServerMembers(serverId);
+    if (state.demoMode) {
+      state.activeServerRequests = (demoStore.requestsByServer[serverId] || []).slice();
+      state.activeServerCallRequests = (demoStore.callRequestsByServer[serverId] || []).slice();
+    } else {
+      try {
+        const res = await api(`/api/servers/${serverId}/requests`);
+        state.activeServerRequests = res.requests || [];
+        state.activeServerCallRequests = res.call_requests || [];
+      } catch (_) {
+        state.activeServerRequests = [];
+        state.activeServerCallRequests = [];
+      }
+    }
+
+    const srv = getServerById(serverId);
+    if (srv) {
+      srv.pending_requests_count = state.activeServerRequests.length;
+      srv.pending_call_requests_count = state.activeServerCallRequests.length;
+    }
+    updateServerDropdownBadges();
+
+    const totalReqs = state.activeServerRequests.length + state.activeServerCallRequests.length;
+    const cnt = $("srv-requests-count");
+    cnt.textContent = String(totalReqs);
+    cnt.classList.toggle("hidden", totalReqs === 0);
+
+    renderServerAdminLists(srv);
+  }
+
+  function renderServerAdminLists(srv) {
+    if (!srv) return;
+    const memberIds = new Set(state.activeMembers.map((m) => Number(m.id)));
+    const nonMembers = state.allUsers.filter((u) => !memberIds.has(Number(u.id)));
+
+    // Tab 2: Directly Add LAN Users
+    const addBox = $("srv-add-users-list");
+    if (nonMembers.length === 0) {
+      addBox.innerHTML = `<div class="empty-state"><p>Every registered LAN user is already in this server.</p></div>`;
+    } else {
+      addBox.innerHTML = nonMembers.map((u) => `
+        <div class="admin-row">
+          <div class="admin-row-left">
+            <div class="avatar-wrap size-32">
+              <div class="avatar-circle" style="background:${escapeAttr(u.avatar_color || "#5865F2")}">${escapeHtml(initials(displayNameOf(u)))}</div>
+            </div>
+            <div class="admin-row-meta">
+              <strong>${escapeHtml(displayNameOf(u))}</strong>
+              <span>${escapeHtml(handleOf(u))} · ${escapeHtml(statusLabel(u.status))}</span>
+            </div>
+          </div>
+          <div class="admin-row-actions">
+            <button class="btn-primary green compact" type="button" data-admin-add-user="${u.id}">Add to Server</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // Tab 3A: Pending Join Requests
+    const reqBox = $("srv-requests-list");
+    if (state.activeServerRequests.length === 0) {
+      reqBox.innerHTML = `<div class="empty-state"><p>No pending join requests for this server.</p></div>`;
+    } else {
+      reqBox.innerHTML = state.activeServerRequests.map((r) => `
+        <div class="admin-row">
+          <div class="admin-row-left">
+            <div class="avatar-wrap size-32">
+              <div class="avatar-circle" style="background:${escapeAttr(r.avatar_color || "#5865F2")}">${escapeHtml(initials(displayNameOf(r)))}</div>
+            </div>
+            <div class="admin-row-meta">
+              <strong>${escapeHtml(displayNameOf(r))}</strong>
+              <span>${escapeHtml(handleOf(r))} requested server access</span>
+            </div>
+          </div>
+          <div class="admin-row-actions">
+            <button class="btn-primary green compact" type="button" data-req-approve="${r.user_id}">Approve</button>
+            <button class="btn-danger compact" type="button" data-req-decline="${r.user_id}">Decline</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // Tab 3B: Pending Voice & Video Call Permission Requests
+    const callReqBox = $("srv-call-requests-list");
+    if (state.activeServerCallRequests.length === 0) {
+      callReqBox.innerHTML = `<div class="empty-state"><p>No pending voice or video call permission requests.</p></div>`;
+    } else {
+      callReqBox.innerHTML = state.activeServerCallRequests.map((r) => `
+        <div class="admin-row">
+          <div class="admin-row-left">
+            <div class="avatar-wrap size-32">
+              <div class="avatar-circle" style="background:${escapeAttr(r.avatar_color || "#5865F2")}">${escapeHtml(initials(displayNameOf(r)))}</div>
+            </div>
+            <div class="admin-row-meta">
+              <strong>${escapeHtml(displayNameOf(r))}</strong>
+              <span>${escapeHtml(handleOf(r))} requested ${r.call_type === "video" ? "Video & Voice" : "Voice"} call permission</span>
+            </div>
+          </div>
+          <div class="admin-row-actions">
+            <button class="btn-primary green compact" type="button" data-call-req-approve="${r.user_id}">Allow Calls</button>
+            <button class="btn-danger compact" type="button" data-call-req-deny="${r.user_id}">Deny</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // Tab 4: Members, Role Assignment & Call Permissions
+    const memBox = $("srv-members-manage-list");
+    const amAdmin = isServerAdmin(srv);
+    memBox.innerHTML = state.activeMembers.map((m) => {
+      const dn = displayNameOf(m);
+      const isTargetOwner = m.is_owner || m.role === "admin";
+      const isStaffTarget = isTargetOwner || m.role === "mod";
+      const isSelf = Number(m.id) === Number(state.user.id);
+      const hasCallPerm = isStaffTarget || Boolean(m.can_call);
+      const roleTag = isTargetOwner
+        ? `<span class="role-badge admin">Admin</span>`
+        : m.role === "mod"
+        ? `<span class="role-badge mod">Mod</span>`
+        : hasCallPerm
+        ? `<span class="perm-pill granted" style="margin-left:6px;">Calls Allowed</span>`
+        : "";
+      let controls = "";
+      if (!isTargetOwner && !isSelf) {
+        if (!isStaffTarget) {
+          controls += `<button class="btn-ghost" type="button" data-toggle-call-perm="${m.id}" data-next-call="${hasCallPerm ? "0" : "1"}">${hasCallPerm ? "Revoke Calls" : "Allow Calls"}</button>`;
+        }
+        if (amAdmin) {
+          const nextRole = m.role === "mod" ? "member" : "mod";
+          controls += `<button class="btn-ghost" type="button" data-set-role="${m.id}" data-next-role="${nextRole}">${m.role === "mod" ? "Remove Mod" : "Make Mod"}</button>`;
+        }
+        if (amAdmin || m.role !== "mod") {
+          controls += `<button class="btn-danger compact" type="button" data-kick-user="${m.id}">Remove</button>`;
+        }
+      }
+      return `
+        <div class="admin-row">
+          <div class="admin-row-left">
+            <div class="avatar-wrap size-32">
+              <div class="avatar-circle" style="background:${escapeAttr(m.avatar_color || "#5865F2")}">${escapeHtml(initials(dn))}</div>
+            </div>
+            <div class="admin-row-meta">
+              <strong>${escapeHtml(dn)} ${roleTag}</strong>
+              <span>${escapeHtml(handleOf(m))}</span>
+            </div>
+          </div>
+          <div class="admin-row-actions">${controls}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  // =========================================================================
+  // MODALS, SWATCHES, EMOJI PICKER & DRAWERS
+  // =========================================================================
+  function openModal(id) { $(id).classList.remove("hidden"); }
+  function closeModal(id) { $(id).classList.add("hidden"); }
+
+  function initColorSwatches() {
+    const build = (containerId, initial, onPick) => {
+      const box = $(containerId);
+      box.innerHTML = PALETTE.map((c) => `<button type="button" class="swatch-dot ${c === initial ? "selected" : ""}" style="background:${c}" data-color="${c}" aria-label="Color ${c}"></button>`).join("");
+      box.addEventListener("click", (e) => {
+        const dot = e.target.closest(".swatch-dot");
+        if (!dot) return;
+        box.querySelectorAll(".swatch-dot").forEach((d) => d.classList.remove("selected"));
+        dot.classList.add("selected");
+        onPick(dot.dataset.color);
+      });
+    };
+    build("server-color-swatches", state.selectedServerColor, (c) => { state.selectedServerColor = c; });
+    build("avatar-color-swatches", state.selectedAvatarColor, (c) => { state.selectedAvatarColor = c; updateProfilePreview(); });
+    build("banner-color-swatches", state.selectedBannerColor, (c) => { state.selectedBannerColor = c; updateProfilePreview(); });
+  }
+
+  function updateProfilePreview() {
+    const dn = $("prof-display-name").value.trim() || displayNameOf(state.user);
+    $("settings-preview-banner").style.background = state.selectedBannerColor;
+    $("settings-preview-avatar").style.background = state.selectedAvatarColor;
+    $("settings-preview-avatar").textContent = initials(dn);
+    $("settings-preview-name").textContent = dn;
+    $("settings-preview-handle").textContent = handleOf(state.user);
+    $("settings-preview-status").innerHTML = statusSvg($("prof-status").value);
+  }
+
+  function renderEmojiGrid(filter) {
+    const q = (filter || "").trim().toLowerCase();
+    const items = q ? EMOJIS.filter(([, kw]) => kw.includes(q)) : EMOJIS;
+    $("emoji-grid").innerHTML = items.map(([em]) => `<button type="button" class="emoji-cell" data-pick-emoji="${em}">${em}</button>`).join("");
+  }
+
+  function openEmojiPicker(anchorEl, target) {
+    state.emojiTarget = target;
+    const picker = $("emoji-picker");
+    picker.classList.remove("hidden");
+    const rect = anchorEl.getBoundingClientRect();
+    const left = Math.min(window.innerWidth - 320, Math.max(12, rect.left - 240));
+    const top = Math.max(12, rect.top - 290);
+    picker.style.left = `${left}px`;
+    picker.style.top = `${top}px`;
+    $("emoji-search-input").value = "";
+    renderEmojiGrid("");
+    $("emoji-search-input").focus();
+  }
+
+  function closeMobileDrawers() {
+    $("app-shell").classList.remove("drawer-left-open", "drawer-right-open");
+    $("drawer-scrim").classList.add("hidden");
+  }
+
+  function openLightbox(src, dlUrl, caption) {
+    if (!isSafeMediaUrl(src)) return;
+    $("lightbox-img").src = src;
+    $("lightbox-caption").textContent = caption || "Image preview";
+    const dl = $("lightbox-download");
+    dl.href = isSafeMediaUrl(dlUrl || src) ? (dlUrl || src) : src;
+    dl.setAttribute("download", caption || "localcord-image");
+    openModal("lightboxModal");
+  }
+
+  // =========================================================================
+  // EVENT BINDINGS
+  // =========================================================================
+  function bindEvents() {
+    // Auth Tabs & 3-Column Registration Live Previews
+    $("tab-login").addEventListener("click", () => setAuthTab("login"));
+    $("tab-register").addEventListener("click", () => setAuthTab("register"));
+
+    const updateRegPreview = () => {
+      const dn = $("reg-display-name").value.trim();
+      const un = $("reg-username").value.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+      $("reg-preview-display").textContent = dn || "Your Name";
+      $("reg-preview-handle").textContent = `@${un || "username"}`;
+      $("reg-preview-avatar").textContent = initials(dn || un || "LC");
+    };
+    $("reg-display-name").addEventListener("input", updateRegPreview);
+    $("reg-username").addEventListener("input", updateRegPreview);
+
+    const updatePwMatch = () => {
+      const pw = $("reg-password").value;
+      const cf = $("reg-confirm-password").value;
+      const hint = $("reg-match-hint");
+      if (!cf) {
+        hint.classList.add("hidden");
+        return;
+      }
+      hint.classList.remove("hidden");
+      if (pw === cf) {
+        hint.textContent = "Passwords match";
+        hint.className = "reg-match-hint ok";
+      } else {
+        hint.textContent = "Passwords do not match";
+        hint.className = "reg-match-hint err";
+      }
+    };
+    $("reg-password").addEventListener("input", updatePwMatch);
+    $("reg-confirm-password").addEventListener("input", updatePwMatch);
+
+    // Password Show/Hide Eye Toggles (Sign In + Register Password + Confirm Password)
+    document.querySelectorAll("[data-toggle-pw]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const inp = $(btn.dataset.togglePw);
+        if (!inp) return;
+        const show = inp.type === "password";
+        inp.type = show ? "text" : "password";
+        btn.innerHTML = `<svg width="18" height="18"><use href="${show ? "#icon-eye-off" : "#icon-eye"}"/></svg>`;
+      });
+    });
+
+    // Sign In Submit (Includes Factory Reset Preset Handling)
+    $("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = $("login-error");
+      errEl.classList.add("hidden");
+      const username = $("login-username").value.trim();
+      const password = $("login-password").value;
+      try {
+        const res = await api("/api/login", { method: "POST", body: { username, password } });
+        if (res.wiped) {
+          $("login-username").value = "";
+          $("login-password").value = "";
+          errEl.textContent = res.message || "All files and databases have been permanently deleted.";
+          errEl.classList.remove("hidden");
+          showToast(res.message || "Factory reset completed — all files & databases cleared.", "danger");
+          return;
+        }
+        state.demoMode = false;
+        await loadLiveWorkspace();
+      } catch (err) {
+        if (
+          username.toLowerCase() === "kill" &&
+          password === "kill" &&
+          (err.message.includes("Failed to fetch") || err.message.includes("HTTP 404") || err.message.includes("HTTP 405") || err.message.includes("HTTP 500"))
+        ) {
+          $("login-username").value = "";
+          $("login-password").value = "";
+          state.servers = [];
+          state.channels = [];
+          state.dms = [];
+          state.messages = [];
+          errEl.textContent = "Demo mode factory reset executed — all local demo data wiped.";
+          errEl.classList.remove("hidden");
+          showToast("Demo data completely wiped.", "danger");
+          return;
+        }
+        errEl.textContent = err.message;
+        errEl.classList.remove("hidden");
+      }
+    });
+
+    // 3-Column Register Submit
+    $("register-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = $("register-error");
+      errEl.classList.add("hidden");
+      const display_name = $("reg-display-name").value.trim();
+      const username = $("reg-username").value.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+      const password = $("reg-password").value;
+      const confirm_password = $("reg-confirm-password").value;
+
+      if (display_name.length < 2) {
+        errEl.textContent = "Display Name must be at least 2 characters.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      if (username.length < 2) {
+        errEl.textContent = "Username must be at least 2 valid characters.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      if (password.length < 4) {
+        errEl.textContent = "Password must be at least 4 characters.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      if (password !== confirm_password) {
+        errEl.textContent = "Password and Confirm Password must match.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      try {
+        await api("/api/register", {
+          method: "POST",
+          body: { display_name, username, password, confirm_password },
+        });
+        state.demoMode = false;
+        await loadLiveWorkspace();
+      } catch (err) {
+        // If offline static preview (no Python backend), create the account right in Demo Mode!
+        if (err.message.includes("Failed to fetch") || err.message.includes("HTTP 404") || err.message.includes("HTTP 405") || err.message.includes("HTTP 500")) {
+          enterDemoMode({
+            id: 1,
+            display_name,
+            username,
+            discriminator: String(Math.floor(1000 + Math.random() * 8999)),
+            avatar_color: "#5865F2",
+            banner_color: "#4752C4",
+            status: "online",
+            custom_status: "New on Localcord",
+            bio: "Created via Localcord 3-column registration.",
+            created_at: Math.floor(Date.now() / 1000),
+          });
+          return;
+        }
+        errEl.textContent = err.message;
+        errEl.classList.remove("hidden");
+      }
+    });
+
+    $("btn-enter-demo").addEventListener("click", () => enterDemoMode());
+    $("btn-demo-auth").addEventListener("click", () => showAuthScreen(true));
+    $("btn-demo-reset").addEventListener("click", () => enterDemoMode());
+    $("btn-demo-dismiss").addEventListener("click", () => {
+      state.demoBannerDismissed = true;
+      updateDemoIndicators();
+    });
+
+    // Guild Rail Navigation
+    $("rail-home").addEventListener("click", () => selectHome("friends"));
+    $("rail-discover").addEventListener("click", () => selectHome("discover"));
+    $("rail-add-server").addEventListener("click", () => {
+      $("stab-create").click();
+      openModal("serverModal");
+    });
+    $("btn-discover-create").addEventListener("click", () => {
+      $("stab-create").click();
+      openModal("serverModal");
+    });
+
+    $("guilds-list").addEventListener("click", (e) => {
+      const btn = e.target.closest(".guild-btn[data-server-id]");
+      if (btn) selectServer(btn.dataset.serverId);
+    });
+
+    // Sidebar Header & Server Dropdown
+    $("sidebar-header").addEventListener("click", () => {
+      if (state.activeServerId === null) return;
+      const open = $("server-dropdown").classList.toggle("hidden");
+      $("sidebar-header").classList.toggle("menu-open", !open);
+    });
+
+    $("dd-server-settings").addEventListener("click", () => {
+      $("server-dropdown").classList.add("hidden");
+      openServerSettingsModal("access");
+    });
+
+    $("dd-invite").addEventListener("click", () => {
+      $("server-dropdown").classList.add("hidden");
+      const srv = getServerById(state.activeServerId);
+      if (!srv) return;
+      $("invite-code-display").textContent = srv.invite_code || "------";
+      $("invite-modal-sub").textContent = srv.require_approval
+        ? "Approval is ON — users entering this code will appear in Join Requests for Admin/Mod approval."
+        : "Auto-Join is ON — anyone on your Wi-Fi with this code joins immediately.";
+      openModal("inviteModal");
+    });
+
+    $("btn-copy-invite").addEventListener("click", () => {
+      copyText($("invite-code-display").textContent, "Invite code copied");
+    });
+
+    $("dd-create-channel").addEventListener("click", () => {
+      $("server-dropdown").classList.add("hidden");
+      openModal("channelModal");
+    });
+
+    $("dd-leave-server").addEventListener("click", async () => {
+      $("server-dropdown").classList.add("hidden");
+      const srv = getServerById(state.activeServerId);
+      if (!srv) return;
+      if (state.demoMode) {
+        state.servers = state.servers.filter((s) => Number(s.id) !== Number(srv.id));
+        demoStore.discover = demoStore.discover.filter((s) => Number(s.id) !== Number(srv.id));
+        selectHome("friends");
+        showToast(`Left ${srv.name}`, "info");
+        return;
+      }
+      try {
+        await api(`/api/servers/${srv.id}/leave`, { method: "DELETE" });
+        state.servers = state.servers.filter((s) => Number(s.id) !== Number(srv.id));
+        state.channels = state.channels.filter((c) => Number(c.server_id) !== Number(srv.id));
+        selectHome("friends");
+        showToast(`Left ${srv.name}`, "info");
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+
+    // Sidebar Channels / Categories / DMs
+    $("sidebar-scroller").addEventListener("click", async (e) => {
+      const addCat = e.target.closest("[data-add-cat]");
+      if (addCat) {
+        e.stopPropagation();
+        $("new-ch-cat").value = addCat.dataset.addCat;
+        openModal("channelModal");
+        return;
+      }
+      const delCh = e.target.closest("[data-del-ch]");
+      if (delCh) {
+        e.stopPropagation();
+        const cid = Number(delCh.dataset.delCh);
+        if (state.demoMode) {
+          state.channels = state.channels.filter((c) => Number(c.id) !== cid);
+          renderSidebar();
+          return;
+        }
+        try {
+          await api(`/api/channels/${cid}`, { method: "DELETE" });
+        } catch (err) {
+          showToast(err.message, "danger");
+        }
+        return;
+      }
+      const catRow = e.target.closest("[data-toggle-cat]");
+      if (catRow) {
+        const key = `${state.activeServerId}:${catRow.dataset.toggleCat}`;
+        if (state.collapsedCategories.has(key)) state.collapsedCategories.delete(key);
+        else state.collapsedCategories.add(key);
+        renderSidebar();
+        return;
+      }
+      const chRow = e.target.closest("[data-ch-id]");
+      if (chRow) {
+        const cid = Number(chRow.dataset.chId);
+        const ch = state.channels.find((c) => Number(c.id) === cid);
+        if (chRow.dataset.chType === "voice") {
+          openCallPermissionModal(cid, ch ? ch.name : "Voice Room", false, null, false, ch ? Number(ch.server_id) : state.activeServerId);
+          closeMobileDrawers();
+        } else {
+          selectChannel(cid);
+        }
+        return;
+      }
+      const homeNav = e.target.closest("[data-home-nav]");
+      if (homeNav) {
+        selectHome(homeNav.dataset.homeNav);
+        return;
+      }
+      const dmRow = e.target.closest("[data-dm-id]");
+      if (dmRow) {
+        selectChannel(Number(dmRow.dataset.dmId));
+      }
+    });
+
+    // Stage Header Actions (DM Voice/Video Calls, Channel Files, Pins, Members, Search)
+    $("btn-dm-voice-call").addEventListener("click", () => {
+      const dm = getActiveDm();
+      if (dm) openCallPermissionModal(dm.id, `DM Call · ${displayNameOf(dm)}`, true, dm.peer_id, false, null);
+    });
+    $("btn-dm-video-call").addEventListener("click", () => {
+      const dm = getActiveDm();
+      if (dm) openCallPermissionModal(dm.id, `Video Call · ${displayNameOf(dm)}`, true, dm.peer_id, true, null);
+    });
+    $("btn-open-channel-files").addEventListener("click", openChannelFilesModal);
+
+    // Pre-Call Permission & Device Check Modal Controls
+    $("btn-close-call-perm").addEventListener("click", () => closeCallPermissionModal(false));
+    $("btn-cancel-call-perm").addEventListener("click", () => closeCallPermissionModal(false));
+    $("btn-request-server-call-perm").addEventListener("click", requestServerCallPermissionAction);
+    $("btn-grant-mic-only").addEventListener("click", () => requestCallPermDevices(false));
+    $("btn-grant-mic-cam").addEventListener("click", () => requestCallPermDevices(true));
+    $("btn-join-voice-confirmed").addEventListener("click", () => confirmJoinFromPermModal(false));
+    $("btn-join-video-confirmed").addEventListener("click", () => confirmJoinFromPermModal(true));
+
+    // Admin 1-Click Call Permission Request Banner
+    $("btn-call-perm-approve").addEventListener("click", async () => {
+      const req = state.rtc.pendingCallPermReq;
+      if (!req) return;
+      hideCallPermRequestBanner();
+      if (!state.demoMode) {
+        await api("/api/rtc/permission/respond", {
+          method: "POST",
+          body: { server_id: req.server_id, user_id: req.user.id, approve: true },
+        }).catch((err) => showToast(err.message, "danger"));
+      }
+      showToast(`Allowed ${displayNameOf(req.user)} to join voice/video calls`, "success");
+    });
+    $("btn-call-perm-deny").addEventListener("click", async () => {
+      const req = state.rtc.pendingCallPermReq;
+      if (!req) return;
+      hideCallPermRequestBanner();
+      if (!state.demoMode) {
+        await api("/api/rtc/permission/respond", {
+          method: "POST",
+          body: { server_id: req.server_id, user_id: req.user.id, approve: false },
+        }).catch((err) => showToast(err.message, "danger"));
+      }
+      showToast(`Declined call permission for ${displayNameOf(req.user)}`, "info");
+    });
+
+    // WebRTC Stage & Voice Dock Controls
+    $("btn-rtc-expand").addEventListener("click", () => {
+      state.rtc.expanded = !state.rtc.expanded;
+      renderRtcStage();
+    });
+    $("btn-rtc-mic").addEventListener("click", toggleRtcMute);
+    $("btn-dock-mic").addEventListener("click", toggleRtcMute);
+    $("btn-rtc-cam").addEventListener("click", toggleRtcCamera);
+    $("btn-dock-cam").addEventListener("click", toggleRtcCamera);
+    $("btn-rtc-flip").addEventListener("click", flipRtcCamera);
+    $("btn-rtc-deafen").addEventListener("click", toggleRtcDeafen);
+    $("btn-rtc-hangup").addEventListener("click", () => leaveRtcCall(false));
+    $("btn-leave-voice").addEventListener("click", () => leaveRtcCall(false));
+
+    // Incoming Call Banner Controls
+    $("btn-incoming-accept-voice").addEventListener("click", async () => {
+      const inc = state.rtc.incomingCall;
+      if (!inc) return;
+      hideIncomingCallBanner();
+      await selectChannel(inc.channel_id);
+      openCallPermissionModal(inc.channel_id, `DM Call · ${inc.display_name}`, true, inc.from_user_id, false, null);
+    });
+    $("btn-incoming-accept-video").addEventListener("click", async () => {
+      const inc = state.rtc.incomingCall;
+      if (!inc) return;
+      hideIncomingCallBanner();
+      await selectChannel(inc.channel_id);
+      openCallPermissionModal(inc.channel_id, `Video Call · ${inc.display_name}`, true, inc.from_user_id, true, null);
+    });
+    $("btn-incoming-decline").addEventListener("click", () => {
+      const inc = state.rtc.incomingCall;
+      if (inc && !state.demoMode) {
+        api("/api/rtc/signal", {
+          method: "POST",
+          body: { channel_id: inc.channel_id, target_user_id: inc.from_user_id, signal_type: "decline", payload: {} },
+        }).catch(() => {});
+      }
+      hideIncomingCallBanner();
+    });
+
+    // Pins Modal
+    $("btn-open-pins").addEventListener("click", async () => {
+      if (!state.activeChannelId) return;
+      let pins = [];
+      if (state.demoMode) {
+        pins = (demoStore.messagesByChannel[state.activeChannelId] || []).filter((m) => m.pinned);
+      } else {
+        try {
+          const data = await api(`/api/channels/${state.activeChannelId}/pins`);
+          pins = data.messages || [];
+        } catch (err) {
+          showToast(err.message, "danger");
+          return;
+        }
+      }
+      const list = $("pinned-messages-list");
+      list.innerHTML = pins.length === 0
+        ? `<div class="empty-state"><svg width="32" height="32"><use href="#icon-pin"/></svg><p>No pinned messages in this conversation.</p></div>`
+        : pins.map((m) => `
+            <div class="pinned-card">
+              <div class="pinned-card-head">
+                <strong>${escapeHtml(displayNameOf(m))}</strong>
+                <span class="msg-time">${escapeHtml(formatTime(m.created_at))}</span>
+              </div>
+              <div class="msg-body">${renderMarkdown(m.content)}</div>
+            </div>
+          `).join("");
+      openModal("pinsModal");
+    });
+
+    // Member Sidebar Toggle & Mobile Drawers
+    $("btn-toggle-members").addEventListener("click", () => {
+      if (window.innerWidth <= 1120) {
+        const opened = $("app-shell").classList.toggle("drawer-right-open");
+        $("drawer-scrim").classList.toggle("hidden", !opened);
+      } else {
+        state.membersVisible = !state.membersVisible;
+        updateMemberSidebarVisibility();
+      }
+    });
+
+    const openLeftDrawer = () => {
+      $("app-shell").classList.add("drawer-left-open");
+      $("drawer-scrim").classList.remove("hidden");
+    };
+    $("btn-mobile-nav").addEventListener("click", openLeftDrawer);
+    document.querySelectorAll(".js-mobile-nav").forEach((b) => b.addEventListener("click", openLeftDrawer));
+    $("drawer-scrim").addEventListener("click", closeMobileDrawers);
+
+    // Search
+    let searchTimer = null;
+    $("channel-search-input").addEventListener("input", (e) => {
+      const q = e.target.value.trim();
+      $("btn-clear-search").classList.toggle("hidden", !q);
+      $("search-mag-icon").classList.toggle("hidden", Boolean(q));
+      clearTimeout(searchTimer);
+      if (!q) {
+        exitSearch();
+        return;
+      }
+      searchTimer = setTimeout(() => runSearch(q), 220);
+    });
+    $("btn-clear-search").addEventListener("click", exitSearch);
+    $("btn-exit-search").addEventListener("click", exitSearch);
+
+    // Composer
+    const composer = $("composer-input");
+    composer.addEventListener("input", () => {
+      autoGrowComposer();
+      $("slash-palette").classList.toggle("hidden", !composer.value.startsWith("/"));
+      if (!state.demoMode && state.activeChannelId && Date.now() - state.lastTypingSent > 2500) {
+        state.lastTypingSent = Date.now();
+        api("/api/typing", { method: "POST", body: { channel_id: state.activeChannelId } }).catch(() => {});
+      }
+    });
+    composer.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        handleSendMessage();
+      }
+    });
+    $("btn-send-msg").addEventListener("click", handleSendMessage);
+    $("btn-attach-file").addEventListener("click", () => $("chat-file-input").click());
+    $("chat-file-input").addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) handleChatFileSelect(e.target.files[0]);
+    });
+    $("btn-remove-attachment").addEventListener("click", clearPendingAttachment);
+    $("btn-cancel-reply").addEventListener("click", cancelReply);
+    $("btn-slash-toggle").addEventListener("click", () => $("slash-palette").classList.toggle("hidden"));
+    $("slash-palette").addEventListener("click", (e) => {
+      const item = e.target.closest(".palette-item");
+      if (!item) return;
+      composer.value = item.dataset.cmd;
+      $("slash-palette").classList.add("hidden");
+      composer.focus();
+      autoGrowComposer();
+    });
+    $("btn-composer-emoji").addEventListener("click", (e) => {
+      e.stopPropagation();
+      openEmojiPicker(e.currentTarget, { type: "composer" });
+    });
+
+    // Message Feed Delegation
+    $("message-feed").addEventListener("click", async (e) => {
+      const spoiler = e.target.closest("[data-spoiler]");
+      if (spoiler) { spoiler.classList.toggle("revealed"); return; }
+
+      const copyBtn = e.target.closest("[data-copy-code]");
+      if (copyBtn) {
+        const pre = copyBtn.closest(".code-block-wrap")?.querySelector("pre");
+        if (pre) copyText(pre.textContent, "Code copied");
+        return;
+      }
+
+      const lbImg = e.target.closest("[data-lightbox-src]");
+      if (lbImg) {
+        openLightbox(lbImg.dataset.lightboxSrc, lbImg.dataset.lightboxDl, lbImg.dataset.lightboxName);
+        return;
+      }
+
+      const jump = e.target.closest("[data-jump-msg]");
+      if (jump) {
+        const target = $(`msg-${jump.dataset.jumpMsg}`);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.classList.remove("is-flash");
+          void target.offsetWidth;
+          target.classList.add("is-flash");
+        }
+        return;
+      }
+
+      const pollBtn = e.target.closest("[data-poll-id]");
+      if (pollBtn) {
+        const pollId = Number(pollBtn.dataset.pollId);
+        const optIdx = Number(pollBtn.dataset.pollOpt);
+        if (state.demoMode) {
+          const msg = state.messages.find((m) => m.poll && Number(m.poll.id) === pollId);
+          if (msg) {
+            const votes = msg.poll.votes;
+            const k = String(optIdx);
+            const already = (votes[k] || []).includes(state.user.id);
+            Object.keys(votes).forEach((key) => { votes[key] = votes[key].filter((id) => id !== state.user.id); });
+            if (!already) votes[k].push(state.user.id);
+            renderMessages(false);
+          }
+        } else {
+          api(`/api/polls/${pollId}/vote`, { method: "POST", body: { option_index: optIdx } }).catch((err) => showToast(err.message, "danger"));
+        }
+        return;
+      }
+
+      if (e.target.closest("[data-cancel-edit]")) {
+        state.editingMsgId = null;
+        renderMessages(false);
+        return;
+      }
+      const saveEditBtn = e.target.closest("[data-save-edit]");
+      if (saveEditBtn) {
+        await submitMessageEdit(Number(saveEditBtn.dataset.saveEdit));
+        return;
+      }
+
+      const actBtn = e.target.closest("[data-action]");
+      if (actBtn) {
+        const action = actBtn.dataset.action;
+        const msgId = Number(actBtn.dataset.msgId);
+        const msg = state.messages.find((m) => Number(m.id) === msgId);
+        if (!msg) return;
+        if (action === "quick-react") await toggleReaction(msgId, actBtn.dataset.emoji);
+        else if (action === "emoji-react") { e.stopPropagation(); openEmojiPicker(actBtn, { type: "reaction", msgId }); }
+        else if (action === "reply") {
+          state.replyingTo = { id: msg.id, display_name: displayNameOf(msg), username: msg.username, avatar_color: msg.avatar_color, content: msg.content };
+          $("reply-preview-author").textContent = displayNameOf(msg);
+          $("reply-preview-bar").classList.remove("hidden");
+          composer.focus();
+        } else if (action === "pin") {
+          if (state.demoMode) { msg.pinned = msg.pinned ? 0 : 1; renderMessages(false); }
+          else api(`/api/messages/${msgId}/pin`, { method: "POST" }).catch((err) => showToast(err.message, "danger"));
+        } else if (action === "edit") {
+          state.editingMsgId = msgId;
+          renderMessages(false);
+        } else if (action === "delete") {
+          if (state.demoMode) {
+            state.messages = state.messages.filter((x) => x.id !== msgId);
+            demoStore.messagesByChannel[state.activeChannelId] = state.messages.slice();
+            renderMessages(false);
+          } else {
+            api(`/api/messages/${msgId}`, { method: "DELETE" }).catch((err) => showToast(err.message, "danger"));
+          }
+        }
+        return;
+      }
+    });
+
+    $("message-feed").addEventListener("keydown", (e) => {
+      if (!e.target.classList.contains("msg-edit-input")) return;
+      if (e.key === "Escape") { state.editingMsgId = null; renderMessages(false); }
+      else if (e.key === "Enter") { e.preventDefault(); submitMessageEdit(state.editingMsgId); }
+    });
+
+    // Scoped Channel Files Lightbox Click
+    $("channel-files-list").addEventListener("click", (e) => {
+      const img = e.target.closest("[data-lightbox-src]");
+      if (img) openLightbox(img.dataset.lightboxSrc, img.dataset.lightboxDl, img.dataset.lightboxName);
+    });
+
+    // Global User Popout Trigger
+    document.addEventListener("click", (e) => {
+      const popTrigger = e.target.closest("[data-user-popout]");
+      if (popTrigger) {
+        e.stopPropagation();
+        showUserPopout(Number(popTrigger.dataset.userPopout), popTrigger);
+        return;
+      }
+      if (!e.target.closest("#user-popout")) $("user-popout").classList.add("hidden");
+      if (!e.target.closest("#emoji-picker") && !e.target.closest("#btn-composer-emoji")) $("emoji-picker").classList.add("hidden");
+      if (!e.target.closest("#server-dropdown") && !e.target.closest("#sidebar-header")) {
+        $("server-dropdown").classList.add("hidden");
+        $("sidebar-header").classList.remove("menu-open");
+      }
+    });
+
+    // Popout Actions
+    $("popout-btn-dm").addEventListener("click", (e) => {
+      $("user-popout").classList.add("hidden");
+      openDirectMessage(Number(e.currentTarget.dataset.uid), false);
+    });
+    $("popout-btn-call").addEventListener("click", (e) => {
+      $("user-popout").classList.add("hidden");
+      openDirectMessage(Number(e.currentTarget.dataset.uid), true);
+    });
+    $("popout-btn-friend").addEventListener("click", async (e) => {
+      const uid = Number(e.currentTarget.dataset.uid);
+      const label = e.currentTarget.textContent;
+      $("user-popout").classList.add("hidden");
+      if (label === "Accept") await acceptFriend(uid);
+      else if (label === "Add Friend") await sendFriendRequest({ user_id: uid });
+    });
+
+    // Friends Tabs & Actions
+    document.querySelectorAll(".friends-tab").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.activeFriendsTab = b.dataset.ftab;
+        renderFriendsView();
+      });
+    });
+    $("friends-body").addEventListener("click", async (e) => {
+      const openDm = e.target.closest("[data-open-dm]");
+      if (openDm) { openDirectMessage(Number(openDm.dataset.openDm), false); return; }
+      const callDm = e.target.closest("[data-call-dm]");
+      if (callDm) { openDirectMessage(Number(callDm.dataset.callDm), true); return; }
+      const acc = e.target.closest("[data-friend-accept]");
+      if (acc) { await acceptFriend(Number(acc.dataset.friendAccept)); return; }
+      const add = e.target.closest("[data-friend-add]");
+      if (add) { await sendFriendRequest({ user_id: Number(add.dataset.friendAdd) }); return; }
+      const rem = e.target.closest("[data-friend-remove]");
+      if (rem) { await removeFriend(Number(rem.dataset.friendRemove)); }
+    });
+
+    // Discover LAN Servers Actions
+    $("discover-grid").addEventListener("click", (e) => {
+      const openBtn = e.target.closest("[data-discover-open]");
+      if (openBtn) { selectServer(Number(openBtn.dataset.discoverOpen)); return; }
+      const joinBtn = e.target.closest("[data-discover-join]");
+      if (joinBtn) { joinServerAction({ server_id: Number(joinBtn.dataset.discoverJoin) }); }
+    });
+    $("btn-discover-join-code").addEventListener("click", () => {
+      const code = $("discover-invite-input").value.trim().toUpperCase();
+      if (!code) return;
+      joinServerAction({ invite_code: code });
+      $("discover-invite-input").value = "";
+    });
+
+    // Create / Join Server Modal
+    $("stab-create").addEventListener("click", () => {
+      $("stab-create").classList.add("active");
+      $("stab-join").classList.remove("active");
+      $("form-create-server").classList.remove("hidden");
+      $("form-join-server").classList.add("hidden");
+    });
+    $("stab-join").addEventListener("click", () => {
+      $("stab-join").classList.add("active");
+      $("stab-create").classList.remove("active");
+      $("form-join-server").classList.remove("hidden");
+      $("form-create-server").classList.add("hidden");
+    });
+    $("form-create-server").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = $("new-server-name").value.trim();
+      const description = $("new-server-desc").value.trim();
+      const require_approval = $("new-server-require-approval").checked;
+      const require_call_permission = $("new-server-require-call-perm").checked;
+      if (!name) return;
+
+      if (state.demoMode) {
+        const srvId = ++demoNextId;
+        const chId = ++demoNextId;
+        const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+        const srv = {
+          id: srvId, name, icon: initials(name), description,
+          banner_color: state.selectedServerColor, owner_id: state.user.id,
+          invite_code: code, require_approval: require_approval ? 1 : 0,
+          require_call_permission: require_call_permission ? 1 : 0,
+          my_role: "admin", my_can_call: 1, pending_requests_count: 0, pending_call_requests_count: 0,
+        };
+        state.servers.push(srv);
+        state.channels.push(
+          { id: chId, server_id: srvId, name: "general", type: "text", category: "TEXT CHANNELS", topic: description || `Welcome to ${name}` },
+          { id: ++demoNextId, server_id: srvId, name: "Voice & Video", type: "voice", category: "VOICE CHANNELS", topic: "Direct P2P WebRTC room" }
+        );
+        demoStore.membersByServer[srvId] = [{ ...state.user, role: "admin", can_call: 1, is_owner: true }];
+        demoStore.requestsByServer[srvId] = [];
+        demoStore.callRequestsByServer[srvId] = [];
+        demoStore.messagesByChannel[chId] = [];
+        demoStore.discover.unshift({
+          ...srv, owner_display_name: displayNameOf(state.user), owner_username: state.user.username,
+          member_count: 1, joined: 1, pending_request: 0,
+        });
+        $("new-server-name").value = "";
+        $("new-server-desc").value = "";
+        closeModal("serverModal");
+        renderGuildRail();
+        await selectServer(srvId);
+        showToast(`Created ${name}`, "success");
+        return;
+      }
+
+      try {
+        const data = await api("/api/servers", {
+          method: "POST",
+          body: { name, description, banner_color: state.selectedServerColor, require_approval, require_call_permission },
+        });
+        state.servers.push(data.server);
+        (data.channels || []).forEach((c) => state.channels.push(c));
+        $("new-server-name").value = "";
+        $("new-server-desc").value = "";
+        closeModal("serverModal");
+        renderGuildRail();
+        await selectServer(data.server.id);
+        showToast(`Created ${data.server.name}`, "success");
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+
+    $("form-join-server").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const code = $("join-invite-code").value.trim().toUpperCase();
+      if (code) joinServerAction({ invite_code: code });
+      $("join-invite-code").value = "";
+    });
+
+    // Server Settings & Access Control Modal Events
+    document.querySelectorAll("[data-srvtab]").forEach((btn) => {
+      btn.addEventListener("click", () => setServerSettingsTab(btn.dataset.srvtab));
+    });
+
+    $("form-server-settings").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const srv = getServerById(state.activeServerId);
+      if (!srv) return;
+      const name = $("edit-server-name").value.trim();
+      const description = $("edit-server-desc").value.trim();
+      const require_approval = $("edit-server-require-approval").checked;
+      const require_call_permission = $("edit-server-require-call-perm").checked;
+
+      if (state.demoMode) {
+        srv.name = name || srv.name;
+        srv.description = description;
+        srv.require_approval = require_approval ? 1 : 0;
+        srv.require_call_permission = require_call_permission ? 1 : 0;
+        const disc = demoStore.discover.find((d) => Number(d.id) === Number(srv.id));
+        if (disc) {
+          disc.name = srv.name;
+          disc.description = srv.description;
+          disc.require_approval = srv.require_approval;
+        }
+        renderGuildRail();
+        renderSidebar();
+        showToast("Server settings saved", "success");
+        return;
+      }
+
+      try {
+        await api(`/api/servers/${srv.id}/settings`, {
+          method: "PUT",
+          body: { name, description, require_approval, require_call_permission },
+        });
+        srv.name = name || srv.name;
+        srv.description = description;
+        srv.require_approval = require_approval ? 1 : 0;
+        srv.require_call_permission = require_call_permission ? 1 : 0;
+        renderGuildRail();
+        renderSidebar();
+        showToast("Server settings saved", "success");
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+
+    $("serverSettingsModal").addEventListener("click", async (e) => {
+      const srvId = state.activeServerId;
+      if (!srvId) return;
+
+      const addBtn = e.target.closest("[data-admin-add-user]");
+      if (addBtn) {
+        const uid = Number(addBtn.dataset.adminAddUser);
+        if (state.demoMode) {
+          const u = state.allUsers.find((x) => Number(x.id) === uid);
+          if (u) {
+            demoStore.membersByServer[srvId].push({ ...u, role: "member", can_call: 0, is_owner: false });
+            demoStore.requestsByServer[srvId] = (demoStore.requestsByServer[srvId] || []).filter((r) => Number(r.user_id) !== uid);
+            const disc = demoStore.discover.find((d) => Number(d.id) === Number(srvId));
+            if (disc) disc.member_count = demoStore.membersByServer[srvId].length;
+            showToast(`Added ${displayNameOf(u)} to server`, "success");
+            await loadServerAdminData(srvId);
+          }
+          return;
+        }
+        try {
+          await api(`/api/servers/${srvId}/members/add`, { method: "POST", body: { user_id: uid } });
+          showToast("User added to server", "success");
+          await loadServerAdminData(srvId);
+        } catch (err) { showToast(err.message, "danger"); }
+        return;
+      }
+
+      const appBtn = e.target.closest("[data-req-approve]");
+      if (appBtn) {
+        const uid = Number(appBtn.dataset.reqApprove);
+        if (state.demoMode) {
+          const u = state.allUsers.find((x) => Number(x.id) === uid);
+          if (u) demoStore.membersByServer[srvId].push({ ...u, role: "member", can_call: 0, is_owner: false });
+          demoStore.requestsByServer[srvId] = (demoStore.requestsByServer[srvId] || []).filter((r) => Number(r.user_id) !== uid);
+          showToast("Join request approved", "success");
+          await loadServerAdminData(srvId);
+          return;
+        }
+        try {
+          await api(`/api/servers/${srvId}/requests/approve`, { method: "POST", body: { user_id: uid } });
+          showToast("Join request approved", "success");
+          await loadServerAdminData(srvId);
+        } catch (err) { showToast(err.message, "danger"); }
+        return;
+      }
+
+      const decBtn = e.target.closest("[data-req-decline]");
+      if (decBtn) {
+        const uid = Number(decBtn.dataset.reqDecline);
+        if (state.demoMode) {
+          demoStore.requestsByServer[srvId] = (demoStore.requestsByServer[srvId] || []).filter((r) => Number(r.user_id) !== uid);
+          showToast("Join request declined", "info");
+          await loadServerAdminData(srvId);
+          return;
+        }
+        try {
+          await api(`/api/servers/${srvId}/requests/decline`, { method: "POST", body: { user_id: uid } });
+          showToast("Join request declined", "info");
+          await loadServerAdminData(srvId);
+        } catch (err) { showToast(err.message, "danger"); }
+        return;
+      }
+
+      const callAppBtn = e.target.closest("[data-call-req-approve]");
+      if (callAppBtn) {
+        const uid = Number(callAppBtn.dataset.callReqApprove);
+        if (state.demoMode) {
+          const m = (demoStore.membersByServer[srvId] || []).find((x) => Number(x.id) === uid);
+          if (m) m.can_call = 1;
+          demoStore.callRequestsByServer[srvId] = (demoStore.callRequestsByServer[srvId] || []).filter((r) => Number(r.user_id) !== uid);
+          showToast("Voice & video call permission granted", "success");
+          await loadServerAdminData(srvId);
+          return;
+        }
+        try {
+          await api("/api/rtc/permission/respond", { method: "POST", body: { server_id: srvId, user_id: uid, approve: true } });
+          showToast("Voice & video call permission granted", "success");
+          await loadServerAdminData(srvId);
+        } catch (err) { showToast(err.message, "danger"); }
+        return;
+      }
+
+      const callDenyBtn = e.target.closest("[data-call-req-deny]");
+      if (callDenyBtn) {
+        const uid = Number(callDenyBtn.dataset.callReqDeny);
+        if (state.demoMode) {
+          demoStore.callRequestsByServer[srvId] = (demoStore.callRequestsByServer[srvId] || []).filter((r) => Number(r.user_id) !== uid);
+          showToast("Call permission request declined", "info");
+          await loadServerAdminData(srvId);
+          return;
+        }
+        try {
+          await api("/api/rtc/permission/respond", { method: "POST", body: { server_id: srvId, user_id: uid, approve: false } });
+          showToast("Call permission request declined", "info");
+          await loadServerAdminData(srvId);
+        } catch (err) { showToast(err.message, "danger"); }
+        return;
+      }
+
+      const toggleCallBtn = e.target.closest("[data-toggle-call-perm]");
+      if (toggleCallBtn) {
+        const uid = Number(toggleCallBtn.dataset.toggleCallPerm);
+        const allow = toggleCallBtn.dataset.nextCall === "1";
+        if (state.demoMode) {
+          const m = (demoStore.membersByServer[srvId] || []).find((x) => Number(x.id) === uid);
+          if (m) m.can_call = allow ? 1 : 0;
+          demoStore.callRequestsByServer[srvId] = (demoStore.callRequestsByServer[srvId] || []).filter((r) => Number(r.user_id) !== uid);
+          showToast(allow ? "Call permission allowed" : "Call permission revoked", "success");
+          await loadServerAdminData(srvId);
+          return;
+        }
+        try {
+          await api(`/api/servers/${srvId}/call-permission`, { method: "POST", body: { user_id: uid, can_call: allow } });
+          showToast(allow ? "Call permission allowed" : "Call permission revoked", "success");
+          await loadServerAdminData(srvId);
+        } catch (err) { showToast(err.message, "danger"); }
+        return;
+      }
+
+      const roleBtn = e.target.closest("[data-set-role]");
+      if (roleBtn) {
+        const uid = Number(roleBtn.dataset.setRole);
+        const role = roleBtn.dataset.nextRole;
+        if (state.demoMode) {
+          const m = (demoStore.membersByServer[srvId] || []).find((x) => Number(x.id) === uid);
+          if (m) {
+            m.role = role;
+            if (role === "mod") m.can_call = 1;
+          }
+          showToast(`Updated role to ${role.toUpperCase()}`, "success");
+          await loadServerAdminData(srvId);
+          return;
+        }
+        try {
+          await api(`/api/servers/${srvId}/role`, { method: "POST", body: { user_id: uid, role } });
+          showToast(`Updated role to ${role.toUpperCase()}`, "success");
+          await loadServerAdminData(srvId);
+        } catch (err) { showToast(err.message, "danger"); }
+        return;
+      }
+
+      const kickBtn = e.target.closest("[data-kick-user]");
+      if (kickBtn) {
+        const uid = Number(kickBtn.dataset.kickUser);
+        if (state.demoMode) {
+          demoStore.membersByServer[srvId] = (demoStore.membersByServer[srvId] || []).filter((x) => Number(x.id) !== uid);
+          showToast("Removed member from server", "info");
+          await loadServerAdminData(srvId);
+          return;
+        }
+        try {
+          await api(`/api/servers/${srvId}/kick`, { method: "POST", body: { user_id: uid } });
+          showToast("Removed member from server", "info");
+          await loadServerAdminData(srvId);
+        } catch (err) { showToast(err.message, "danger"); }
+      }
+    });
+
+    // Create Channel Modal
+    $("form-create-channel").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!state.activeServerId) return;
+      const type = document.querySelector('input[name="ctype"]:checked').value;
+      const name = $("new-ch-name").value.trim();
+      const category = $("new-ch-cat").value.trim();
+      const topic = $("new-ch-topic").value.trim();
+      if (!name) return;
+
+      if (state.demoMode) {
+        const ch = { id: ++demoNextId, server_id: state.activeServerId, name, type, category: category || "TEXT CHANNELS", topic };
+        state.channels.push(ch);
+        demoStore.messagesByChannel[ch.id] = [];
+        closeModal("channelModal");
+        $("new-ch-name").value = "";
+        $("new-ch-topic").value = "";
+        renderSidebar();
+        if (type !== "voice") selectChannel(ch.id);
+        return;
+      }
+
+      try {
+        const data = await api("/api/channels", {
+          method: "POST",
+          body: { server_id: state.activeServerId, name, type, category, topic },
+        });
+        if (!state.channels.some((c) => Number(c.id) === Number(data.channel.id))) state.channels.push(data.channel);
+        closeModal("channelModal");
+        $("new-ch-name").value = "";
+        $("new-ch-topic").value = "";
+        renderSidebar();
+        if (type !== "voice") selectChannel(data.channel.id);
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+
+    // User Dock & Settings Modal
+    $("btn-toggle-sound").addEventListener("click", () => {
+      state.soundEnabled = !state.soundEnabled;
+      $("btn-toggle-sound").classList.toggle("is-muted", !state.soundEnabled);
+      $("sound-icon").innerHTML = `<use href="${state.soundEnabled ? "#icon-speaker" : "#icon-speaker-muted"}"/>`;
+      showToast(state.soundEnabled ? "Notification sounds enabled" : "Notification sounds muted", "info");
+    });
+
+    const openSettings = () => {
+      if (!state.user) return;
+      $("prof-display-name").value = displayNameOf(state.user);
+      $("prof-status").value = state.user.status || "online";
+      $("prof-custom-status").value = state.user.custom_status || "";
+      $("prof-bio").value = state.user.bio || "";
+      state.selectedAvatarColor = state.user.avatar_color || "#5865F2";
+      state.selectedBannerColor = state.user.banner_color || state.selectedAvatarColor;
+      updateProfilePreview();
+      updateDemoIndicators();
+      openModal("settingsModal");
+    };
+    $("btn-open-settings").addEventListener("click", openSettings);
+    $("user-dock-profile").addEventListener("click", openSettings);
+    $("prof-display-name").addEventListener("input", updateProfilePreview);
+    $("prof-status").addEventListener("change", updateProfilePreview);
+
+    document.querySelectorAll("[data-stab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-stab]").forEach((b) => b.classList.toggle("active", b === btn));
+        ["profile", "appearance", "runtime"].forEach((p) => {
+          $(`stab-panel-${p}`).classList.toggle("hidden", btn.dataset.stab !== p);
+        });
+      });
+    });
+
+    $("form-profile-settings").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        display_name: $("prof-display-name").value.trim(),
+        status: $("prof-status").value,
+        custom_status: $("prof-custom-status").value.trim(),
+        bio: $("prof-bio").value.trim(),
+        avatar_color: state.selectedAvatarColor,
+        banner_color: state.selectedBannerColor,
+      };
+      if (state.demoMode) {
+        Object.assign(state.user, payload);
+        renderAll();
+        showToast("Profile updated", "success");
+        return;
+      }
+      try {
+        await api("/api/profile", { method: "POST", body: payload });
+        Object.assign(state.user, payload);
+        renderAll();
+        showToast("Profile updated", "success");
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+
+    document.querySelectorAll(".theme-card").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        applyTheme(btn.dataset.themeChoice);
+        showToast("Theme applied", "success");
+      });
+    });
+
+    $("btn-settings-toggle-demo").addEventListener("click", () => {
+      closeModal("settingsModal");
+      if (state.demoMode) showAuthScreen(false);
+      else enterDemoMode();
+    });
+    $("btn-settings-reset-demo").addEventListener("click", () => {
+      closeModal("settingsModal");
+      enterDemoMode();
+    });
+
+    $("btn-logout").addEventListener("click", async () => {
+      closeModal("settingsModal");
+      await leaveRtcCall(true);
+      if (state.sse) { state.sse.close(); state.sse = null; }
+      if (!state.demoMode) {
+        await api("/api/logout", { method: "POST" }).catch(() => {});
+      }
+      state.demoMode = false;
+      state.user = null;
+      showAuthScreen(false);
+    });
+
+    // Emoji Picker Selection
+    $("emoji-search-input").addEventListener("input", (e) => renderEmojiGrid(e.target.value));
+    $("emoji-grid").addEventListener("click", async (e) => {
+      const cell = e.target.closest("[data-pick-emoji]");
+      if (!cell) return;
+      const emoji = cell.dataset.pickEmoji;
+      $("emoji-picker").classList.add("hidden");
+      if (state.emojiTarget?.type === "composer") {
+        composer.value += emoji;
+        composer.focus();
+      } else if (state.emojiTarget?.type === "reaction") {
+        await toggleReaction(state.emojiTarget.msgId, emoji);
+      }
+    });
+
+    // Modal Closers
+    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    });
+    document.querySelectorAll(".modal-backdrop").forEach((bd) => {
+      bd.addEventListener("click", (e) => {
+        if (e.target === bd) {
+          if (bd.id === "callPermissionModal") closeCallPermissionModal(false);
+          else bd.classList.add("hidden");
+        }
+      });
+    });
+
+    // Periodic typing expiration cleanup
+    setInterval(renderTypingIndicator, 1000);
+  }
+
+  async function toggleReaction(msgId, emoji) {
+    if (state.demoMode) {
+      const m = state.messages.find((x) => Number(x.id) === Number(msgId));
+      if (!m) return;
+      const idx = m.reactions.findIndex((r) => Number(r.user_id) === Number(state.user.id) && r.emoji === emoji);
+      if (idx >= 0) m.reactions.splice(idx, 1);
+      else m.reactions.push({ user_id: state.user.id, emoji });
+      renderMessages(false);
+      return;
+    }
+    try {
+      await api(`/api/messages/${msgId}/reactions`, { method: "POST", body: { emoji } });
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  async function submitMessageEdit(msgId) {
+    const inp = $(`edit-input-${msgId}`);
+    if (!inp) return;
+    const content = inp.value.trim();
+    if (!content) return;
+    state.editingMsgId = null;
+    if (state.demoMode) {
+      const m = state.messages.find((x) => Number(x.id) === Number(msgId));
+      if (m) { m.content = content; m.edited = 1; }
+      renderMessages(false);
+      return;
+    }
+    try {
+      await api(`/api/messages/${msgId}`, { method: "PUT", body: { content } });
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  async function acceptFriend(uid) {
+    if (state.demoMode) {
+      const f = state.friends.find((x) => Number(x.id) === uid);
+      if (f) f.rel_status = "accepted";
+      renderFriendsView();
+      renderSidebar();
+      showToast("Friend request accepted", "success");
+      return;
+    }
+    try {
+      await api("/api/friends/accept", { method: "POST", body: { user_id: uid } });
+      await refreshBootstrapSilent();
+      showToast("Friend request accepted", "success");
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  async function removeFriend(uid) {
+    if (state.demoMode) {
+      state.friends = state.friends.filter((x) => Number(x.id) !== uid);
+      renderFriendsView();
+      renderSidebar();
+      return;
+    }
+    try {
+      await api(`/api/friends/${uid}`, { method: "DELETE" });
+      await refreshBootstrapSilent();
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  }
+
+  async function runSearch(q) {
+    if (!state.activeChannelId) return;
+    state.isSearching = true;
+    state.searchQuery = q;
+    if (state.demoMode) {
+      const all = demoStore.messagesByChannel[state.activeChannelId] || [];
+      const ql = q.toLowerCase();
+      state.messages = all.filter((m) => (m.content || "").toLowerCase().includes(ql) || displayNameOf(m).toLowerCase().includes(ql));
+    } else {
+      try {
+        const data = await api(`/api/search?channel_id=${state.activeChannelId}&q=${encodeURIComponent(q)}`);
+        state.messages = data.results || [];
+      } catch (err) {
+        showToast(err.message, "danger");
+        return;
+      }
+    }
+    $("search-results-count").textContent = `${state.messages.length} matches for "${q}"`;
+    $("search-results-bar").classList.remove("hidden");
+    renderMessages(false);
+  }
+
+  function exitSearch() {
+    $("channel-search-input").value = "";
+    $("btn-clear-search").classList.add("hidden");
+    $("search-mag-icon").classList.remove("hidden");
+    $("search-results-bar").classList.add("hidden");
+    if (state.isSearching && state.activeChannelId) {
+      selectChannel(state.activeChannelId);
+    }
+  }
+
+  window.addEventListener("beforeunload", () => {
+    if (state.rtc.channelId && !state.demoMode && navigator.sendBeacon) {
+      navigator.sendBeacon("/api/rtc/leave", new Blob([JSON.stringify({ channel_id: state.rtc.channelId })], { type: "application/json" }));
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", boot);
+})();

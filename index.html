@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Localcord — Offline LAN Chat, Voice &amp; Video</title>
+  <meta name="description" content="Localcord: Private offline LAN Discord alternative with encrypted channel chat, role-based server access, and zero-server-load P2P WebRTC audio and video calls." />
+  <meta property="og:title" content="Localcord — Offline LAN Chat, Voice &amp; Video" />
+  <meta property="og:description" content="Private offline LAN Discord alternative with encrypted channel chat, role-based server access, and zero-server-load P2P WebRTC audio and video calls." />
+  <meta property="og:type" content="website" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- ===================================================================
+       INLINE SVG ICON SPRITE (ZERO EMOJI UI CHROME, ZERO EXTERNAL ASSETS)
+       =================================================================== -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true">
+    <defs>
+      <!-- Localcord / Home Chat Brand Mark -->
+      <symbol id="icon-home" viewBox="0 0 24 24">
+        <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M19.73 4.87a18.2 18.2 0 0 0-4.6-1.44c-.21.4-.4.8-.58 1.21-1.69-.25-3.4-.25-5.1 0-.18-.41-.37-.82-.59-1.2-1.6.27-3.14.75-4.6 1.43A19.04 19.04 0 0 0 .96 17.7a18.43 18.43 0 0 0 5.63 2.87c.46-.62.86-1.28 1.2-1.98-.65-.25-1.29-.55-1.9-.92.17-.12.32-.24.47-.37 3.58 1.7 7.7 1.7 11.28 0l.46.37c-.6.36-1.25.67-1.9.92.35.7.75 1.35 1.2 1.98 2.03-.63 3.94-1.6 5.64-2.87.47-4.87-.78-9.09-3.3-12.83ZM8.3 15.12c-1.1 0-2-1.02-2-2.27 0-1.24.88-2.26 2-2.26s2.02 1.02 2 2.26c0 1.25-.89 2.27-2 2.27Zm7.4 0c-1.1 0-2-1.02-2-2.27 0-1.24.88-2.26 2-2.26s2.02 1.02 2 2.26c0 1.25-.88 2.27-2 2.27Z"/>
+      </symbol>
+
+      <!-- Plus -->
+      <symbol id="icon-plus" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 5v14M5 12h14"/>
+      </symbol>
+
+      <!-- Circular Plus Attach -->
+      <symbol id="icon-plus-circle" viewBox="0 0 24 24">
+        <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 5a1 1 0 1 0-2 0v4H7a1 1 0 1 0 0 2h4v4a1 1 0 1 0 2 0v-4h4a1 1 0 1 0 0-2h-4V7Z"/>
+      </symbol>
+
+      <!-- Compass / Discover -->
+      <symbol id="icon-compass" viewBox="0 0 24 24">
+        <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm3.7 6.3-1.9 5.5a1 1 0 0 1-.62.62l-5.5 1.9a.5.5 0 0 1-.63-.63l1.9-5.5a1 1 0 0 1 .62-.62l5.5-1.9a.5.5 0 0 1 .63.63ZM12 10.75a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z"/>
+      </symbol>
+
+      <!-- Paperclip / Channel Files -->
+      <symbol id="icon-paperclip" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+      </symbol>
+
+      <!-- Channel Hash # -->
+      <symbol id="icon-hash" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" d="M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h15.5M3.5 15h15.5"/>
+      </symbol>
+
+      <!-- Megaphone / Announcement -->
+      <symbol id="icon-megaphone" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M3 11v2a2 2 0 0 0 2 2h2l5 4V5L7 9H5a2 2 0 0 0-2 2Zm13.5-2.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>
+      </symbol>
+
+      <!-- Voice Channel Speaker -->
+      <symbol id="icon-speaker" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H3v6h3l5 4V5Zm4.5 3.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>
+      </symbol>
+
+      <!-- Muted Speaker -->
+      <symbol id="icon-speaker-muted" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H3v6h3l5 4V5Zm11 4-6 6m0-6 6 6"/>
+      </symbol>
+
+      <!-- Microphone On -->
+      <symbol id="icon-mic" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Zm7 9a7 7 0 0 1-14 0m7 7v4m-4 0h8"/>
+      </symbol>
+
+      <!-- Microphone Off -->
+      <symbol id="icon-mic-off" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 2 22 22M18.89 13.23A7.12 7.12 0 0 0 19 11m-7 8a7 7 0 0 1-7-7m7 7v3m-4 0h8M9 5a3 3 0 0 1 5.66-1.38L15 5v4.34M9 9v2a3 3 0 0 0 4.68 2.49"/>
+      </symbol>
+
+      <!-- Phone / Voice Call -->
+      <symbol id="icon-phone" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92Z"/>
+      </symbol>
+
+      <!-- Phone Hangup -->
+      <symbol id="icon-phone-off" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91M23 1 1 23"/>
+      </symbol>
+
+      <!-- Video Camera On -->
+      <symbol id="icon-video" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m22 8-6 4 6 4V8Z"/>
+        <rect x="2" y="6" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+      </symbol>
+
+      <!-- Video Camera Off -->
+      <symbol id="icon-video-off" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10.66 6H14a2 2 0 0 1 2 2v2.34l1 1L22 8v8M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2M2 2l20 20"/>
+      </symbol>
+
+      <!-- Flip Camera (Front/Back) -->
+      <symbol id="icon-flip-camera" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 0 1 15.5-6.36L21 8m0-5v5h-5M21 12a9 9 0 0 1-15.5 6.36L3 16m0 5v-5h5"/>
+      </symbol>
+
+      <!-- Headphones / Deafen -->
+      <symbol id="icon-headphones" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>
+      </symbol>
+
+      <!-- Eye (Show Password) -->
+      <symbol id="icon-eye" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+        <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/>
+      </symbol>
+
+      <!-- Eye Off (Hide Password) -->
+      <symbol id="icon-eye-off" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9.88 9.88a3 3 0 1 0 4.24 4.24M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20"/>
+      </symbol>
+
+      <!-- Lock (Approval Required) -->
+      <symbol id="icon-lock" viewBox="0 0 24 24">
+        <rect x="4" y="11" width="16" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8 11V7a4 4 0 0 1 8 0v4"/>
+      </symbol>
+
+      <!-- Unlock (Auto-Join Open) -->
+      <symbol id="icon-unlock" viewBox="0 0 24 24">
+        <rect x="4" y="11" width="16" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8 11V7a4 4 0 0 1 7.46-2"/>
+      </symbol>
+
+      <!-- Shield / Mod & Security -->
+      <symbol id="icon-shield" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+      </symbol>
+
+      <!-- Sliders / Server Settings -->
+      <symbol id="icon-sliders" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>
+      </symbol>
+
+      <!-- Maximize / Expand Call -->
+      <symbol id="icon-maximize" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+      </symbol>
+
+      <!-- Chevron Down -->
+      <symbol id="icon-chevron" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/>
+      </symbol>
+
+      <!-- Invite / Add User -->
+      <symbol id="icon-invite" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m7-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm10-3v6m-3-3h6"/>
+      </symbol>
+
+      <!-- Leave Door -->
+      <symbol id="icon-leave" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9"/>
+      </symbol>
+
+      <!-- Pin -->
+      <symbol id="icon-pin" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M16 3a1 1 0 0 1 .7.3l4 4a1 1 0 0 1-.26 1.6l-2.32 1.03-2.6 2.6.57 3.94a1 1 0 0 1-1.7.85l-3.27-3.27-5.41 5.42a1 1 0 0 1-1.42-1.42l5.42-5.41-3.27-3.27a1 1 0 0 1 .85-1.7l3.94.57 2.6-2.6 1.03-2.32A1 1 0 0 1 16 3Z"/>
+      </symbol>
+
+      <!-- Members / Users -->
+      <symbol id="icon-members" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-10 11a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1H4v-1Zm13.5-8.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm1 2.5h-1.1a6.4 6.4 0 0 1 2.1 4.7V20h3v-1.5a4 4 0 0 0-4-4Z"/>
+      </symbol>
+
+      <!-- Search -->
+      <symbol id="icon-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.1"/>
+        <path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" d="m20 20-3.8-3.8"/>
+      </symbol>
+
+      <!-- Close X -->
+      <symbol id="icon-close" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/>
+      </symbol>
+
+      <!-- Settings Gear -->
+      <symbol id="icon-settings" viewBox="0 0 24 24">
+        <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M19.14 12.94c.04-.31.06-.62.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.1 7.1 0 0 0-1.63-.94l-.36-2.54a.49.49 0 0 0-.49-.42h-3.84a.49.49 0 0 0-.49.42l-.36 2.54c-.58.23-1.12.55-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.4.3.61.22l2.39-.96c.5.39 1.05.71 1.63.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .44-.18.49-.42l.36-2.54c.58-.23 1.13-.55 1.63-.94l2.39.96c.22.08.48 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2Z"/>
+      </symbol>
+
+      <!-- Smiley -->
+      <symbol id="icon-smile" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.9"/>
+        <circle cx="9" cy="10" r="1.2" fill="currentColor"/>
+        <circle cx="15" cy="10" r="1.2" fill="currentColor"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M8.5 14.5a4.2 4.2 0 0 0 7 0"/>
+      </symbol>
+
+      <!-- Curved Reply Arrow -->
+      <symbol id="icon-reply" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v1.5"/>
+      </symbol>
+
+      <!-- Edit Pencil -->
+      <symbol id="icon-edit" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M16.5 3.5a2.12 2.12 0 1 1 3 3L8 18l-4 1 1-4L16.5 3.5Z"/>
+      </symbol>
+
+      <!-- Delete Trash -->
+      <symbol id="icon-trash" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16m-10 4v6m4-6v6M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/>
+      </symbol>
+
+      <!-- Slash Command / -->
+      <symbol id="icon-slash" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M15.5 4.5 8.5 19.5"/>
+      </symbol>
+
+      <!-- Send Paper Plane -->
+      <symbol id="icon-send" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M3.4 20.4 21.85 12.5a1 1 0 0 0 0-1.84L3.4 2.75a.98.98 0 0 0-1.37 1.07l1.36 6.26a1 1 0 0 0 .82.78l8.79 1.14-8.79 1.14a1 1 0 0 0-.82.78l-1.36 6.26a.98.98 0 0 0 1.37 1.07Z"/>
+      </symbol>
+
+      <!-- Menu Hamburger -->
+      <symbol id="icon-menu" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/>
+      </symbol>
+
+      <!-- Crown (Admin/Owner) -->
+      <symbol id="icon-crown" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M4 18h16l1-10-4.8 3.6L12 5 7.8 11.6 3 8l1 10Zm0 2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1H4v1Z"/>
+      </symbol>
+
+      <!-- Check -->
+      <symbol id="icon-check" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/>
+      </symbol>
+
+      <!-- Copy -->
+      <symbol id="icon-copy" viewBox="0 0 24 24">
+        <rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.9" d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1"/>
+      </symbol>
+
+      <!-- Download -->
+      <symbol id="icon-download" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/>
+      </symbol>
+
+      <!-- File Document -->
+      <symbol id="icon-file" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5"/>
+      </symbol>
+
+      <!-- Chat Bubble (DM) -->
+      <symbol id="icon-chat" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4V5Z"/>
+      </symbol>
+
+      <!-- Poll Bars -->
+      <symbol id="icon-poll" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M4 13a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v7H4v-7Zm6-9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v16h-6V4Zm6 6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v10h-6V10Z"/>
+      </symbol>
+
+      <!-- Signal Waves (P2P Connected) -->
+      <symbol id="icon-signal" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" d="M5 18v-3M9.5 18v-6M14 18V9M18.5 18V6"/>
+      </symbol>
+
+      <!-- Sparkle / Demo Mode -->
+      <symbol id="icon-sparkle" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M12 2 14.4 8.6 21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2Z"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- ===================================================================
+       AUTH SCREEN (SIGN IN + 3-COLUMN REGISTER + NETWORKLESS DEMO)
+       =================================================================== -->
+  <section id="auth-screen" class="auth-screen hidden">
+    <div class="auth-backdrop-mesh"></div>
+    <div id="auth-card" class="auth-card">
+      <div class="auth-brand">
+        <div class="auth-brand-icon">
+          <svg width="28" height="28"><use href="#icon-home"/></svg>
+        </div>
+        <h1>Localcord</h1>
+        <p>Zero-internet Wi-Fi servers, encrypted chat &amp; direct P2P voice/video</p>
+      </div>
+
+      <div id="auth-offline-notice" class="auth-offline-notice hidden">
+        <svg width="16" height="16"><use href="#icon-sparkle"/></svg>
+        <span>No Python LAN server detected on this host. Launch <strong>UI Demo Mode</strong> to test every Localcord feature offline.</span>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button id="tab-login" class="auth-tab active" role="tab" aria-selected="true" type="button">Sign In</button>
+        <button id="tab-register" class="auth-tab" role="tab" aria-selected="false" type="button">Create Account</button>
+      </div>
+
+      <!-- SIGN IN FORM -->
+      <form id="login-form" autocomplete="on">
+        <div class="form-group">
+          <label for="login-username">Username</label>
+          <div class="input-with-prefix">
+            <span class="input-prefix">@</span>
+            <input id="login-username" type="text" placeholder="username" minlength="2" maxlength="24" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <div class="password-input-wrap">
+            <input id="login-password" type="password" placeholder="Enter your password" minlength="4" required />
+            <button type="button" class="password-eye-btn" data-toggle-pw="login-password" aria-label="Show or hide password">
+              <svg width="18" height="18"><use href="#icon-eye"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="login-error" class="auth-error hidden"></div>
+
+        <button id="login-submit" type="submit" class="btn-primary">Sign In to Localcord</button>
+      </form>
+
+      <!-- 3-COLUMN REGISTER FORM -->
+      <form id="register-form" class="hidden" autocomplete="off">
+        <div class="register-grid-3">
+          <!-- Column 1: Display Name -->
+          <div class="register-col">
+            <div class="register-col-head">
+              <span class="register-step-num">1</span>
+              <span>Display Name</span>
+            </div>
+            <div class="form-group">
+              <label for="reg-display-name">How others see you</label>
+              <input id="reg-display-name" type="text" placeholder="e.g. Alex Rivera" minlength="2" maxlength="32" required />
+            </div>
+            <div class="reg-identity-preview">
+              <div id="reg-preview-avatar" class="avatar-circle reg-preview-circle">LC</div>
+              <div class="reg-preview-meta">
+                <strong id="reg-preview-display">Your Name</strong>
+                <span id="reg-preview-handle">@username</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Column 2: Username -->
+          <div class="register-col">
+            <div class="register-col-head">
+              <span class="register-step-num">2</span>
+              <span>Username</span>
+            </div>
+            <div class="form-group">
+              <label for="reg-username">Unique LAN handle</label>
+              <div class="input-with-prefix">
+                <span class="input-prefix">@</span>
+                <input id="reg-username" type="text" placeholder="alex_rivera" minlength="2" maxlength="24" required />
+              </div>
+            </div>
+            <p class="reg-col-hint">Used to sign in, accept @mentions, and receive friend requests on your local Wi-Fi network.</p>
+          </div>
+
+          <!-- Column 3: Password + Confirm Password with Show/Hide -->
+          <div class="register-col">
+            <div class="register-col-head">
+              <span class="register-step-num">3</span>
+              <span>Password</span>
+            </div>
+            <div class="form-group">
+              <label for="reg-password">Password</label>
+              <div class="password-input-wrap">
+                <input id="reg-password" type="password" placeholder="Min. 4 characters" minlength="4" required />
+                <button type="button" class="password-eye-btn" data-toggle-pw="reg-password" aria-label="Show or hide password">
+                  <svg width="18" height="18"><use href="#icon-eye"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="reg-confirm-password">Confirm Password</label>
+              <div class="password-input-wrap">
+                <input id="reg-confirm-password" type="password" placeholder="Re-enter password" minlength="4" required />
+                <button type="button" class="password-eye-btn" data-toggle-pw="reg-confirm-password" aria-label="Show or hide confirm password">
+                  <svg width="18" height="18"><use href="#icon-eye"/></svg>
+                </button>
+              </div>
+            </div>
+            <div id="reg-match-hint" class="reg-match-hint hidden"></div>
+          </div>
+        </div>
+
+        <div id="register-error" class="auth-error hidden"></div>
+
+        <button id="register-submit" type="submit" class="btn-primary">Create Localcord Account</button>
+      </form>
+
+      <div class="auth-divider"><span>or preview interface offline</span></div>
+
+      <button id="btn-enter-demo" type="button" class="btn-demo-launch">
+        <svg width="16" height="16"><use href="#icon-sparkle"/></svg>
+        <span>Launch Networkless UI Demo Mode</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ===================================================================
+       MAIN 4-COLUMN DISCORD WORKSPACE SHELL
+       =================================================================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <div id="drawer-scrim" class="drawer-scrim hidden"></div>
+
+    <!-- COLUMN 1: GUILD RAIL (72px) — NO COMMON LAN FILE VAULT -->
+    <nav class="guild-rail" aria-label="Servers">
+      <div class="guild-item-wrap" id="wrap-rail-home">
+        <span class="guild-pill"></span>
+        <button id="rail-home" class="guild-btn" type="button" data-tooltip="Direct Messages & Friends" aria-label="Home">
+          <svg width="26" height="26"><use href="#icon-home"/></svg>
+        </button>
+      </div>
+
+      <div class="guild-divider"></div>
+
+      <div id="guilds-list" class="guilds-list"></div>
+
+      <div class="guild-divider"></div>
+
+      <div class="guild-item-wrap">
+        <span class="guild-pill"></span>
+        <button id="rail-add-server" class="guild-btn action-green" type="button" data-tooltip="Create or Join Server" aria-label="Add a Server">
+          <svg width="22" height="22"><use href="#icon-plus"/></svg>
+        </button>
+      </div>
+
+      <div class="guild-item-wrap" id="wrap-rail-discover">
+        <span class="guild-pill"></span>
+        <button id="rail-discover" class="guild-btn action-green" type="button" data-tooltip="Discover LAN Servers" aria-label="Discover LAN Servers">
+          <svg width="22" height="22"><use href="#icon-compass"/></svg>
+        </button>
+      </div>
+    </nav>
+
+    <!-- COLUMN 2: CHANNEL / DM SIDEBAR (240px) -->
+    <aside class="sidebar" aria-label="Channels and Direct Messages">
+      <header id="sidebar-header" class="sidebar-header">
+        <span id="sidebar-title" class="sidebar-title">Localcord</span>
+        <svg id="sidebar-chevron" class="sidebar-chevron hidden" width="18" height="18"><use href="#icon-chevron"/></svg>
+      </header>
+
+      <!-- Server Dropdown Popover -->
+      <div id="server-dropdown" class="server-dropdown hidden" role="menu">
+        <button id="dd-server-settings" class="dropdown-item accent hidden" type="button">
+          <span class="dd-label-wrap">
+            <span>Server Settings &amp; Access</span>
+            <span id="dd-pending-badge" class="tab-count hidden">0</span>
+          </span>
+          <svg width="16" height="16"><use href="#icon-sliders"/></svg>
+        </button>
+        <button id="dd-invite" class="dropdown-item" type="button">
+          <span>Invite Code</span>
+          <svg width="16" height="16"><use href="#icon-invite"/></svg>
+        </button>
+        <button id="dd-create-channel" class="dropdown-item hidden" type="button">
+          <span>Create Channel</span>
+          <svg width="16" height="16"><use href="#icon-plus"/></svg>
+        </button>
+        <div class="dropdown-sep"></div>
+        <button id="dd-leave-server" class="dropdown-item danger" type="button">
+          <span id="dd-leave-label">Leave Server</span>
+          <svg width="16" height="16"><use href="#icon-leave"/></svg>
+        </button>
+      </div>
+
+      <!-- Scrollable Channel / DM List -->
+      <div id="sidebar-scroller" class="sidebar-scroller"></div>
+
+      <!-- Active P2P Voice/Video Dock Bar -->
+      <div id="voice-status-bar" class="voice-status-bar hidden">
+        <div class="voice-status-info">
+          <div class="voice-status-signal">
+            <svg width="15" height="15"><use href="#icon-signal"/></svg>
+            <span id="voice-status-heading">P2P Voice Connected</span>
+          </div>
+          <div id="voice-status-label" class="voice-status-sub">Voice &amp; Video</div>
+        </div>
+        <div class="voice-dock-controls">
+          <button id="btn-dock-mic" class="dock-icon-btn" type="button" title="Mute / Unmute Mic" aria-label="Toggle Microphone">
+            <svg width="17" height="17"><use href="#icon-mic"/></svg>
+          </button>
+          <button id="btn-dock-cam" class="dock-icon-btn" type="button" title="Toggle Camera" aria-label="Toggle Camera">
+            <svg width="17" height="17"><use href="#icon-video-off"/></svg>
+          </button>
+          <button id="btn-leave-voice" class="dock-icon-btn danger" type="button" title="Disconnect Call" aria-label="Disconnect Call">
+            <svg width="17" height="17"><use href="#icon-phone-off"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- User Profile Dock (52px) -->
+      <div class="user-dock">
+        <button id="user-dock-profile" class="user-dock-profile" type="button" title="Edit Profile &amp; Status">
+          <div class="avatar-wrap size-32">
+            <div id="dock-avatar" class="avatar-circle">LC</div>
+            <span id="dock-status-badge" class="status-svg-badge cutout-dock"></span>
+          </div>
+          <div class="user-dock-meta">
+            <div id="dock-username" class="dock-username">User</div>
+            <div id="dock-subtext" class="dock-subtext">@user</div>
+          </div>
+        </button>
+        <div class="user-dock-actions">
+          <button id="btn-toggle-sound" class="dock-icon-btn" type="button" title="Toggle Notification Sounds" aria-label="Toggle Notification Sounds">
+            <svg id="sound-icon" width="18" height="18"><use href="#icon-speaker"/></svg>
+          </button>
+          <button id="btn-open-settings" class="dock-icon-btn" type="button" title="User Settings" aria-label="User Settings">
+            <svg width="18" height="18"><use href="#icon-settings"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- COLUMN 3: MAIN FLUID STAGE -->
+    <main class="main-stage">
+      <!-- Demo Mode Banner -->
+      <div id="demo-mode-strip" class="demo-mode-strip hidden">
+        <div class="demo-strip-left">
+          <svg width="15" height="15"><use href="#icon-sparkle"/></svg>
+          <span class="demo-strip-text">
+            <strong>Localcord UI Demo</strong><span class="demo-strip-detail"> — Zero network requests. Test 3-col register, Admin/Mod approvals, P2P calls &amp; private channel files.</span>
+          </span>
+        </div>
+        <div class="demo-strip-actions">
+          <button id="btn-demo-auth" class="demo-strip-btn" type="button">Auth Screen</button>
+          <button id="btn-demo-reset" class="demo-strip-btn" type="button">Reset</button>
+          <button id="btn-demo-dismiss" class="demo-strip-close" type="button" title="Dismiss banner" aria-label="Dismiss demo banner">
+            <svg width="14" height="14"><use href="#icon-close"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- VIEW A: CHANNEL / DM CHAT STAGE -->
+      <section id="view-chat" class="stage-view">
+        <header class="stage-header">
+          <div class="stage-header-left">
+            <button id="btn-mobile-nav" class="mobile-nav-btn" type="button" aria-label="Open Navigation">
+              <svg width="20" height="20"><use href="#icon-menu"/></svg>
+            </button>
+            <svg id="stage-icon" class="stage-header-icon" width="20" height="20"><use href="#icon-hash"/></svg>
+            <h2 id="stage-title" class="stage-header-title">general</h2>
+            <span class="stage-header-divider"></span>
+            <p id="stage-topic" class="stage-header-topic"></p>
+          </div>
+          <div class="stage-header-actions">
+            <!-- DM Direct Audio/Video Call Controls -->
+            <button id="btn-dm-voice-call" class="header-icon-btn hidden" type="button" title="Start P2P Voice Call" aria-label="Start Voice Call">
+              <svg width="19" height="19"><use href="#icon-phone"/></svg>
+            </button>
+            <button id="btn-dm-video-call" class="header-icon-btn hidden" type="button" title="Start P2P Video Call" aria-label="Start Video Call">
+              <svg width="19" height="19"><use href="#icon-video"/></svg>
+            </button>
+
+            <!-- Scoped Channel / DM Files Modal Button -->
+            <button id="btn-open-channel-files" class="header-icon-btn" type="button" title="Files Shared in This Conversation" aria-label="Conversation Files">
+              <svg width="19" height="19"><use href="#icon-paperclip"/></svg>
+            </button>
+
+            <button id="btn-open-pins" class="header-icon-btn" type="button" title="Pinned Messages" aria-label="Pinned Messages">
+              <svg width="19" height="19"><use href="#icon-pin"/></svg>
+            </button>
+            <button id="btn-toggle-members" class="header-icon-btn active" type="button" title="Toggle Member List" aria-label="Toggle Member List">
+              <svg width="19" height="19"><use href="#icon-members"/></svg>
+            </button>
+            <div class="header-search-box">
+              <input id="channel-search-input" type="text" placeholder="Search" aria-label="Search messages" />
+              <button id="btn-clear-search" class="search-clear-btn hidden" type="button" aria-label="Clear Search">
+                <svg width="14" height="14"><use href="#icon-close"/></svg>
+              </button>
+              <svg id="search-mag-icon" class="search-mag-icon" width="15" height="15"><use href="#icon-search"/></svg>
+            </div>
+          </div>
+        </header>
+
+        <!-- Active Search Banner -->
+        <div id="search-results-bar" class="search-results-bar hidden">
+          <span id="search-results-count">0 matches</span>
+          <button id="btn-exit-search" type="button">Return to live chat</button>
+        </div>
+
+        <!-- DIRECT P2P WEBRTC CALL STAGE (ZERO SERVER MEDIA RELAY) -->
+        <div id="rtc-call-stage" class="rtc-call-stage hidden">
+          <div class="rtc-stage-bar">
+            <div class="rtc-stage-left">
+              <span class="rtc-live-dot"></span>
+              <strong id="rtc-stage-title">Voice &amp; Video Call</strong>
+              <span class="rtc-p2p-badge">
+                <svg width="13" height="13"><use href="#icon-signal"/></svg>
+                <span>Direct Wi-Fi P2P • Low Server Energy</span>
+              </span>
+            </div>
+            <button id="btn-rtc-expand" class="header-icon-btn" type="button" title="Expand / Collapse Call Stage" aria-label="Expand Call Stage">
+              <svg width="17" height="17"><use href="#icon-maximize"/></svg>
+            </button>
+          </div>
+
+          <div id="rtc-media-notice" class="rtc-media-notice hidden"></div>
+
+          <div id="rtc-video-grid" class="rtc-video-grid"></div>
+
+          <div class="rtc-controls">
+            <button id="btn-rtc-mic" class="rtc-ctrl-btn" type="button" title="Mute / Unmute Microphone">
+              <svg width="19" height="19"><use href="#icon-mic"/></svg>
+            </button>
+            <button id="btn-rtc-cam" class="rtc-ctrl-btn" type="button" title="Turn Camera On / Off">
+              <svg width="19" height="19"><use href="#icon-video-off"/></svg>
+            </button>
+            <button id="btn-rtc-flip" class="rtc-ctrl-btn hidden" type="button" title="Flip Front / Back Camera">
+              <svg width="19" height="19"><use href="#icon-flip-camera"/></svg>
+            </button>
+            <button id="btn-rtc-deafen" class="rtc-ctrl-btn" type="button" title="Deafen Audio">
+              <svg width="19" height="19"><use href="#icon-headphones"/></svg>
+            </button>
+            <button id="btn-rtc-hangup" class="rtc-ctrl-btn danger" type="button" title="Leave Call">
+              <svg width="19" height="19"><use href="#icon-phone-off"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Scrollable Message Feed (Block Flow — Zero Vertical Overlap) -->
+        <div id="message-feed" class="message-feed" role="log" aria-live="polite"></div>
+
+        <!-- Typing Indicator -->
+        <div id="typing-indicator" class="typing-indicator hidden">
+          <span class="typing-dots"><i></i><i></i><i></i></span>
+          <span id="typing-text"></span>
+        </div>
+
+        <!-- Reply Context Bar -->
+        <div id="reply-preview-bar" class="reply-preview-bar hidden">
+          <div class="reply-preview-left">
+            <svg width="14" height="14"><use href="#icon-reply"/></svg>
+            <span>Replying to <strong id="reply-preview-author"></strong></span>
+          </div>
+          <button id="btn-cancel-reply" class="icon-btn-xs" type="button" aria-label="Cancel Reply">
+            <svg width="14" height="14"><use href="#icon-close"/></svg>
+          </button>
+        </div>
+
+        <!-- Unlimited Encrypted File Upload Progress Bar -->
+        <div id="chat-upload-progress" class="chat-upload-progress hidden">
+          <div class="upload-prog-meta">
+            <span id="upload-prog-label">Encrypting &amp; uploading file...</span>
+            <span id="upload-prog-pct" class="tabular">0%</span>
+          </div>
+          <div class="upload-prog-track">
+            <div id="upload-prog-fill" class="upload-prog-fill" style="width:0%"></div>
+          </div>
+        </div>
+
+        <!-- Pending File Attachment Preview -->
+        <div id="pending-attachment-bar" class="pending-attachment-bar hidden">
+          <div class="pending-att-info">
+            <svg width="16" height="16"><use href="#icon-file"/></svg>
+            <span id="pending-att-name">file.png</span>
+          </div>
+          <button id="btn-remove-attachment" class="icon-btn-xs" type="button" aria-label="Remove Attachment">
+            <svg width="14" height="14"><use href="#icon-close"/></svg>
+          </button>
+        </div>
+
+        <!-- Composer Bar -->
+        <div class="composer-area">
+          <!-- Slash Command Autocomplete Palette -->
+          <div id="slash-palette" class="slash-palette hidden">
+            <div class="palette-header">Localcord Slash Commands</div>
+            <button class="palette-item" type="button" data-cmd="/poll Question? | Option A | Option B">
+              <span class="palette-cmd">/poll</span>
+              <span class="palette-desc">Create an interactive live vote poll</span>
+            </button>
+            <button class="palette-item" type="button" data-cmd="/roll 2d6">
+              <span class="palette-cmd">/roll 2d6</span>
+              <span class="palette-desc">Roll tabletop dice (e.g. 1d20, 2d6)</span>
+            </button>
+            <button class="palette-item" type="button" data-cmd="/coin">
+              <span class="palette-cmd">/coin</span>
+              <span class="palette-desc">Flip a fair coin</span>
+            </button>
+            <button class="palette-item" type="button" data-cmd="/shrug ">
+              <span class="palette-cmd">/shrug</span>
+              <span class="palette-desc">Append ¯\_(ツ)_/¯ to your message</span>
+            </button>
+            <button class="palette-item" type="button" data-cmd="/me ">
+              <span class="palette-cmd">/me</span>
+              <span class="palette-desc">Send an italicized action message</span>
+            </button>
+            <button class="palette-item" type="button" data-cmd="/clear">
+              <span class="palette-cmd">/clear</span>
+              <span class="palette-desc">Clear local chat view</span>
+            </button>
+          </div>
+
+          <div class="composer-box">
+            <input id="chat-file-input" type="file" class="hidden" />
+            <button id="btn-attach-file" class="composer-icon-btn" type="button" title="Attach File to This Conversation" aria-label="Attach File">
+              <svg width="22" height="22"><use href="#icon-plus-circle"/></svg>
+            </button>
+            <textarea id="composer-input" rows="1" placeholder="Message #general" aria-label="Message input"></textarea>
+            <button id="btn-slash-toggle" class="composer-icon-btn" type="button" title="Slash Commands" aria-label="Slash Commands">
+              <svg width="19" height="19"><use href="#icon-slash"/></svg>
+            </button>
+            <button id="btn-composer-emoji" class="composer-icon-btn" type="button" title="Insert Emoji" aria-label="Insert Emoji">
+              <svg width="20" height="20"><use href="#icon-smile"/></svg>
+            </button>
+            <button id="btn-send-msg" class="composer-send-btn" type="button" title="Send Message" aria-label="Send Message">
+              <svg width="18" height="18"><use href="#icon-send"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW B: FRIENDS DASHBOARD -->
+      <section id="view-friends" class="stage-view hidden">
+        <header class="stage-header">
+          <div class="stage-header-left">
+            <button class="mobile-nav-btn js-mobile-nav" type="button" aria-label="Open Navigation">
+              <svg width="20" height="20"><use href="#icon-menu"/></svg>
+            </button>
+            <svg class="stage-header-icon" width="20" height="20"><use href="#icon-members"/></svg>
+            <h2 class="stage-header-title">Friends</h2>
+            <span class="stage-header-divider"></span>
+            <div class="friends-tabs" role="tablist">
+              <button class="friends-tab active" data-ftab="online" type="button">Online</button>
+              <button class="friends-tab" data-ftab="all" type="button">All</button>
+              <button class="friends-tab" data-ftab="pending" type="button">Pending <span id="pending-badge" class="tab-count hidden">0</span></button>
+              <button class="friends-tab" data-ftab="lan" type="button">LAN Users</button>
+              <button class="friends-tab add-tab" data-ftab="add" type="button">Add Friend</button>
+            </div>
+          </div>
+        </header>
+        <div id="friends-body" class="stage-scroll-body"></div>
+      </section>
+
+      <!-- VIEW C: DISCOVER ALL LAN SERVERS -->
+      <section id="view-discover" class="stage-view hidden">
+        <header class="stage-header">
+          <div class="stage-header-left">
+            <button class="mobile-nav-btn js-mobile-nav" type="button" aria-label="Open Navigation">
+              <svg width="20" height="20"><use href="#icon-menu"/></svg>
+            </button>
+            <svg class="stage-header-icon" width="20" height="20"><use href="#icon-compass"/></svg>
+            <h2 class="stage-header-title">Discover LAN Servers</h2>
+          </div>
+          <div class="stage-header-actions">
+            <button id="btn-discover-create" class="btn-primary compact" type="button">
+              <svg width="15" height="15"><use href="#icon-plus"/></svg>
+              <span>New Server</span>
+            </button>
+          </div>
+        </header>
+        <div class="stage-scroll-body">
+          <div class="discover-hero">
+            <h3>All Localcord Servers on Your Wi-Fi</h3>
+            <p>Browse every server created on this network. Open servers auto-join immediately; protected servers route join requests directly to their Admins &amp; Mods.</p>
+            <div class="discover-invite-row">
+              <input id="discover-invite-input" type="text" placeholder="Enter 6-character invite code..." maxlength="12" />
+              <button id="btn-discover-join-code" class="btn-primary compact" type="button">Join / Request</button>
+            </div>
+          </div>
+          <div id="discover-grid" class="discover-grid"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- COLUMN 4: RIGHT MEMBER LIST (240px) -->
+    <aside id="member-sidebar" class="member-sidebar" aria-label="Server Members">
+      <div id="member-list-content"></div>
+    </aside>
+  </div>
+
+  <!-- ===================================================================
+       FLOATING POPOUTS, INCOMING CALL BANNER & MODALS
+       =================================================================== -->
+  <!-- Incoming P2P Call Banner -->
+  <div id="incoming-call-banner" class="incoming-call-banner hidden" role="alertdialog" aria-label="Incoming Call">
+    <div class="incoming-call-top">
+      <div id="incoming-call-avatar" class="avatar-circle size-40-circle">LC</div>
+      <div class="incoming-call-meta">
+        <strong id="incoming-call-name">Caller</strong>
+        <span id="incoming-call-type">Incoming P2P Audio Call...</span>
+      </div>
+    </div>
+    <div class="incoming-call-actions">
+      <button id="btn-incoming-accept-voice" class="btn-primary green compact" type="button">
+        <svg width="15" height="15"><use href="#icon-phone"/></svg>
+        <span>Voice</span>
+      </button>
+      <button id="btn-incoming-accept-video" class="btn-primary compact" type="button">
+        <svg width="15" height="15"><use href="#icon-video"/></svg>
+        <span>Video</span>
+      </button>
+      <button id="btn-incoming-decline" class="btn-danger compact" type="button">
+        <svg width="15" height="15"><use href="#icon-phone-off"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Admin / Mod Real-Time Voice & Video Call Permission Request Banner -->
+  <div id="call-perm-request-banner" class="incoming-call-banner call-perm-banner hidden" role="alertdialog" aria-label="Voice and Video Call Permission Request">
+    <div class="incoming-call-top">
+      <div id="call-perm-req-avatar" class="avatar-circle size-40-circle">LC</div>
+      <div class="incoming-call-meta">
+        <strong id="call-perm-req-name">Member</strong>
+        <span id="call-perm-req-desc">Requested Voice/Video Call permission</span>
+      </div>
+    </div>
+    <div class="incoming-call-actions">
+      <button id="btn-call-perm-approve" class="btn-primary green compact" type="button">
+        <svg width="15" height="15"><use href="#icon-check"/></svg>
+        <span>Allow Calls</span>
+      </button>
+      <button id="btn-call-perm-deny" class="btn-danger compact" type="button">
+        <svg width="15" height="15"><use href="#icon-close"/></svg>
+        <span>Deny</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- User Profile Popout Card -->
+  <div id="user-popout" class="user-popout hidden" role="dialog" aria-label="User Profile">
+    <div id="popout-banner" class="popout-banner"></div>
+    <div class="popout-body">
+      <div class="popout-avatar-row">
+        <div class="avatar-wrap size-80">
+          <div id="popout-avatar" class="avatar-circle lg">LC</div>
+          <span id="popout-status-badge" class="status-svg-badge lg cutout-popout"></span>
+        </div>
+      </div>
+      <div class="popout-name-row">
+        <span id="popout-display-name" class="popout-username">User</span>
+        <span id="popout-role-badge" class="role-badge hidden"></span>
+      </div>
+      <div id="popout-handle" class="popout-handle">@user</div>
+      <div id="popout-custom-status" class="popout-custom-status hidden"></div>
+      <div class="popout-divider"></div>
+      <div class="popout-section">
+        <div class="popout-label">About Me</div>
+        <div id="popout-bio" class="popout-text">No bio set yet.</div>
+      </div>
+      <div class="popout-actions" id="popout-actions">
+        <button id="popout-btn-dm" class="btn-primary compact" type="button">Message</button>
+        <button id="popout-btn-call" class="btn-ghost" type="button" title="Start Voice Call">
+          <svg width="15" height="15"><use href="#icon-phone"/></svg>
+        </button>
+        <button id="popout-btn-friend" class="btn-ghost" type="button">Add Friend</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Offline Emoji Picker Popover -->
+  <div id="emoji-picker" class="emoji-picker hidden" role="dialog" aria-label="Emoji Picker">
+    <div class="emoji-picker-header">
+      <input id="emoji-search-input" type="text" placeholder="Filter emojis..." />
+    </div>
+    <div id="emoji-grid" class="emoji-grid"></div>
+  </div>
+
+  <!-- Modal: Create / Join Server -->
+  <div id="serverModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <button class="modal-x" data-close-modal="serverModal" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
+      <div class="modal-tabs">
+        <button id="stab-create" class="modal-tab active" type="button">Create Server</button>
+        <button id="stab-join" class="modal-tab" type="button">Join with Code</button>
+      </div>
+      <form id="form-create-server">
+        <div class="form-group">
+          <label for="new-server-name">Server Name</label>
+          <input id="new-server-name" type="text" placeholder="e.g. Study Lab, LAN Party, Design Team" maxlength="48" required />
+        </div>
+        <div class="form-group">
+          <label for="new-server-desc">Description</label>
+          <input id="new-server-desc" type="text" placeholder="What is this server for?" maxlength="160" />
+        </div>
+        <div class="form-group">
+          <label>Banner Accent Color</label>
+          <div id="server-color-swatches" class="color-swatches"></div>
+        </div>
+        <label class="toggle-card" for="new-server-require-approval">
+          <div class="toggle-card-info">
+            <strong>Require Admin / Mod Approval to Join</strong>
+            <span>When ON, only Admins or Mods can add users or approve requests. Turn OFF to let anyone join automatically from Discover or invite codes.</span>
+          </div>
+          <input id="new-server-require-approval" type="checkbox" class="toggle-switch" checked />
+        </label>
+        <label class="toggle-card" for="new-server-require-call-perm">
+          <div class="toggle-card-info">
+            <strong>Require Permission for Voice &amp; Video Calls</strong>
+            <span>When ON, members must request permission from an Admin or Mod before joining voice or video calls in this server.</span>
+          </div>
+          <input id="new-server-require-call-perm" type="checkbox" class="toggle-switch" checked />
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost" data-close-modal="serverModal">Cancel</button>
+          <button type="submit" class="btn-primary compact">Create Server</button>
+        </div>
+      </form>
+      <form id="form-join-server" class="hidden">
+        <div class="form-group">
+          <label for="join-invite-code">Invite Code</label>
+          <input id="join-invite-code" type="text" placeholder="e.g. AB34XY" maxlength="12" required />
+        </div>
+        <p class="modal-hint-text">If the server has approval required enabled, your request will be sent to its Admins &amp; Mods.</p>
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost" data-close-modal="serverModal">Cancel</button>
+          <button type="submit" class="btn-primary compact">Join / Request Access</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Server Settings, Access Control, Add Users & Approvals (Admin/Mod) -->
+  <div id="serverSettingsModal" class="modal-backdrop hidden">
+    <div class="modal-card settings-modal">
+      <button class="modal-x" data-close-modal="serverSettingsModal" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
+      <nav class="settings-nav">
+        <div class="settings-nav-label" id="srv-settings-title">Server Admin</div>
+        <button class="settings-tab active" data-srvtab="access" type="button">Access &amp; General</button>
+        <button class="settings-tab" data-srvtab="add-users" type="button">Add LAN Users</button>
+        <button class="settings-tab" data-srvtab="requests" type="button">
+          <span>Access &amp; Call Requests</span>
+          <span id="srv-requests-count" class="tab-count hidden">0</span>
+        </button>
+        <button class="settings-tab" data-srvtab="members" type="button">Members &amp; Roles</button>
+      </nav>
+      <div class="settings-body">
+        <!-- Tab 1: Access & General -->
+        <div id="srv-panel-access" class="settings-panel">
+          <h2>Server Settings &amp; Access</h2>
+          <p class="modal-sub">Control whether users need Admin/Mod permission to join the server or participate in voice &amp; video calls.</p>
+          <form id="form-server-settings">
+            <div class="form-group">
+              <label for="edit-server-name">Server Name</label>
+              <input id="edit-server-name" type="text" maxlength="48" required />
+            </div>
+            <div class="form-group">
+              <label for="edit-server-desc">Description</label>
+              <textarea id="edit-server-desc" rows="2" maxlength="160"></textarea>
+            </div>
+            <label class="toggle-card" for="edit-server-require-approval">
+              <div class="toggle-card-info">
+                <strong>Require Admin / Mod Approval to Join</strong>
+                <span>ON: Only Admins &amp; Mods can add users or approve join requests. OFF: Auto-join is enabled for everyone on Discover.</span>
+              </div>
+              <input id="edit-server-require-approval" type="checkbox" class="toggle-switch" />
+            </label>
+            <label class="toggle-card" for="edit-server-require-call-perm">
+              <div class="toggle-card-info">
+                <strong>Require Permission for Voice &amp; Video Calls</strong>
+                <span>ON: Regular members must request Admin/Mod approval before entering voice or video rooms. OFF: All members can call freely.</span>
+              </div>
+              <input id="edit-server-require-call-perm" type="checkbox" class="toggle-switch" />
+            </label>
+            <div class="modal-footer">
+              <button type="submit" class="btn-primary compact">Save Server Settings</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tab 2: Directly Add LAN Users -->
+        <div id="srv-panel-add-users" class="settings-panel hidden">
+          <h2>Add LAN Users</h2>
+          <p class="modal-sub">Admins and Mods can grant immediate server membership to any registered Localcord user.</p>
+          <div id="srv-add-users-list" class="admin-list"></div>
+        </div>
+
+        <!-- Tab 3: Pending Join & Voice/Video Call Requests -->
+        <div id="srv-panel-requests" class="settings-panel hidden">
+          <h2>Pending Join Requests</h2>
+          <p class="modal-sub">Approve or decline users waiting to enter this server.</p>
+          <div id="srv-requests-list" class="admin-list"></div>
+          <div class="admin-section-sep"></div>
+          <h2>Voice &amp; Video Call Permission Requests</h2>
+          <p class="modal-sub">Grant or deny members requesting permission to join voice and video calls.</p>
+          <div id="srv-call-requests-list" class="admin-list"></div>
+        </div>
+
+        <!-- Tab 4: Members & Role Management -->
+        <div id="srv-panel-members" class="settings-panel hidden">
+          <h2>Members, Roles &amp; Call Access</h2>
+          <p class="modal-sub">Admins and Mods can allow/revoke voice &amp; video calling per member, assign Mod roles, or remove users.</p>
+          <div id="srv-members-manage-list" class="admin-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Scoped Conversation Files (Only files sent in THIS DM or Server Channel) -->
+  <div id="channelFilesModal" class="modal-backdrop hidden">
+    <div class="modal-card wide">
+      <button class="modal-x" data-close-modal="channelFilesModal" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
+      <h2 id="channel-files-title">Shared Files</h2>
+      <p class="modal-sub">Files uploaded inside this specific conversation. Only participants here can view or download them.</p>
+      <div id="channel-files-list" class="channel-files-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Server Invite Code -->
+  <div id="inviteModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <button class="modal-x" data-close-modal="inviteModal" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
+      <h2>Invite Friends on Wi-Fi</h2>
+      <p id="invite-modal-sub" class="modal-sub">Share this 6-character code with anyone connected to your local Wi-Fi network.</p>
+      <div class="invite-code-box">
+        <code id="invite-code-display">------</code>
+        <button id="btn-copy-invite" class="btn-primary compact" type="button">
+          <svg width="15" height="15"><use href="#icon-copy"/></svg>
+          <span>Copy</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Create Channel -->
+  <div id="channelModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <button class="modal-x" data-close-modal="channelModal" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
+      <h2>Create Channel</h2>
+      <form id="form-create-channel">
+        <div class="form-group">
+          <label>Channel Type</label>
+          <div class="channel-type-grid">
+            <label class="ctype-option">
+              <input type="radio" name="ctype" value="text" checked />
+              <svg width="18" height="18"><use href="#icon-hash"/></svg>
+              <div><strong>Text</strong><span>Messages, files, polls &amp; markdown</span></div>
+            </label>
+            <label class="ctype-option">
+              <input type="radio" name="ctype" value="announcement" />
+              <svg width="18" height="18"><use href="#icon-megaphone"/></svg>
+              <div><strong>Announcement</strong><span>Important updates for this server</span></div>
+            </label>
+            <label class="ctype-option">
+              <input type="radio" name="ctype" value="voice" />
+              <svg width="18" height="18"><use href="#icon-speaker"/></svg>
+              <div><strong>Voice &amp; Video</strong><span>Direct P2P WebRTC audio/video room</span></div>
+            </label>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="new-ch-name">Channel Name</label>
+          <input id="new-ch-name" type="text" placeholder="e.g. project-notes" maxlength="32" required />
+        </div>
+        <div class="form-group">
+          <label for="new-ch-cat">Category</label>
+          <input id="new-ch-cat" type="text" value="TEXT CHANNELS" maxlength="32" />
+        </div>
+        <div class="form-group">
+          <label for="new-ch-topic">Topic (Optional)</label>
+          <input id="new-ch-topic" type="text" placeholder="Short description of this channel" maxlength="140" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost" data-close-modal="channelModal">Cancel</button>
+          <button type="submit" class="btn-primary compact">Create Channel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Pinned Messages -->
+  <div id="pinsModal" class="modal-backdrop hidden">
+    <div class="modal-card wide">
+      <button class="modal-x" data-close-modal="pinsModal" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
+      <h2>Pinned Messages</h2>
+      <div id="pinned-messages-list" class="pinned-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal: User Settings & Theme Switcher -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal-card settings-modal">
+      <button class="modal-x" data-close-modal="settingsModal" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
+      <nav class="settings-nav">
+        <div class="settings-nav-label">User Settings</div>
+        <button class="settings-tab active" data-stab="profile" type="button">My Profile</button>
+        <button class="settings-tab" data-stab="appearance" type="button">Appearance</button>
+        <button class="settings-tab" data-stab="runtime" type="button">Localcord Network</button>
+        <div class="settings-nav-spacer"></div>
+        <button id="btn-logout" class="settings-tab danger" type="button">
+          <svg width="16" height="16"><use href="#icon-leave"/></svg>
+          <span>Log Out</span>
+        </button>
+      </nav>
+      <div class="settings-body">
+        <!-- Tab 1: Profile -->
+        <div id="stab-panel-profile" class="settings-panel">
+          <h2>My Profile</h2>
+          <div class="settings-profile-preview">
+            <div id="settings-preview-banner" class="preview-banner"></div>
+            <div class="preview-body">
+              <div class="avatar-wrap size-64">
+                <div id="settings-preview-avatar" class="avatar-circle md">LC</div>
+                <span id="settings-preview-status" class="status-svg-badge md cutout-popout"></span>
+              </div>
+              <div class="preview-names">
+                <strong id="settings-preview-name">User</strong>
+                <span id="settings-preview-handle">@user</span>
+              </div>
+            </div>
+          </div>
+
+          <form id="form-profile-settings">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="prof-display-name">Display Name</label>
+                <input id="prof-display-name" type="text" minlength="2" maxlength="32" required />
+              </div>
+              <div class="form-group">
+                <label for="prof-status">Presence Status</label>
+                <select id="prof-status">
+                  <option value="online">Online</option>
+                  <option value="idle">Idle</option>
+                  <option value="dnd">Do Not Disturb</option>
+                  <option value="offline">Invisible / Offline</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="prof-custom-status">Custom Status</label>
+              <input id="prof-custom-status" type="text" placeholder="What are you working on?" maxlength="80" />
+            </div>
+            <div class="form-group">
+              <label for="prof-bio">About Me</label>
+              <textarea id="prof-bio" rows="3" placeholder="Tell people on your Wi-Fi a bit about yourself..." maxlength="240"></textarea>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Avatar Color</label>
+                <div id="avatar-color-swatches" class="color-swatches"></div>
+              </div>
+              <div class="form-group">
+                <label>Banner Color</label>
+                <div id="banner-color-swatches" class="color-swatches"></div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="submit" class="btn-primary compact">Save Profile</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tab 2: Appearance (4 Themes) -->
+        <div id="stab-panel-appearance" class="settings-panel hidden">
+          <h2>Appearance</h2>
+          <p class="modal-sub">All themes use pure local CSS tokens with native system typography.</p>
+          <div class="theme-grid">
+            <button class="theme-card" data-theme-choice="dark" type="button">
+              <div class="theme-swatch swatch-dark">
+                <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
+              </div>
+              <div class="theme-meta"><strong>Classic Dark</strong><span>Signature graphite &amp; blurple</span></div>
+            </button>
+            <button class="theme-card" data-theme-choice="amoled" type="button">
+              <div class="theme-swatch swatch-amoled">
+                <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
+              </div>
+              <div class="theme-meta"><strong>AMOLED Pitch Black</strong><span>True black with crisp borders</span></div>
+            </button>
+            <button class="theme-card" data-theme-choice="midnight" type="button">
+              <div class="theme-swatch swatch-midnight">
+                <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
+              </div>
+              <div class="theme-meta"><strong>Midnight Indigo</strong><span>Deep sapphire workspace</span></div>
+            </button>
+            <button class="theme-card" data-theme-choice="obsidian" type="button">
+              <div class="theme-swatch swatch-obsidian">
+                <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
+              </div>
+              <div class="theme-meta"><strong>Obsidian Emerald</strong><span>Low-glare forest slate</span></div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab 3: Localcord Network & Demo Mode -->
+        <div id="stab-panel-runtime" class="settings-panel hidden">
+          <h2>Localcord Network &amp; Calling</h2>
+          <div class="runtime-info-box">
+            <div class="runtime-row"><span>Mode</span><strong id="runtime-mode-label">Live LAN Server</strong></div>
+            <div class="runtime-row"><span>Message Storage</span><strong>Per-Conversation Encrypt-then-MAC</strong></div>
+            <div class="runtime-row"><span>File Storage</span><strong>Unlimited Size · Low-CPU SHAKE-256 Encrypted</strong></div>
+            <div class="runtime-row"><span>Audio / Video Engine</span><strong>Direct Wi-Fi P2P WebRTC (0% Server Relay)</strong></div>
+            <div class="runtime-row"><span>File Access</span><strong>Strictly Scoped to Each DM &amp; Channel</strong></div>
+          </div>
+          <div class="runtime-actions">
+            <button id="btn-settings-toggle-demo" class="btn-ghost" type="button">Switch to UI Demo Mode</button>
+            <button id="btn-settings-reset-demo" class="btn-ghost hidden" type="button">Reset Demo State</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Voice & Video Call Permission + Device Check -->
+  <div id="callPermissionModal" class="modal-backdrop hidden">
+    <div class="modal-card wide call-perm-modal">
+      <button id="btn-close-call-perm" class="modal-x" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
+      <div class="call-perm-header">
+        <div class="call-perm-icon-box">
+          <svg width="22" height="22"><use href="#icon-video"/></svg>
+        </div>
+        <div>
+          <h2 id="call-perm-title">Voice &amp; Video Call Permissions</h2>
+          <p id="call-perm-sub" class="modal-sub" style="margin-bottom:0;">Verify server call authorization and allow microphone &amp; camera access before connecting peer-to-peer.</p>
+        </div>
+      </div>
+
+      <!-- Step 1: Server Call Permission Gate (shown for server voice channels) -->
+      <div id="call-perm-server-card" class="call-perm-card hidden">
+        <div class="perm-status-row">
+          <div class="perm-status-info">
+            <strong>Server Call Permission</strong>
+            <span id="call-perm-server-desc">Checking server voice &amp; video authorization...</span>
+          </div>
+          <span id="call-perm-server-pill" class="perm-pill pending">Checking</span>
+        </div>
+        <div id="call-perm-server-actions" class="call-perm-inline-actions hidden">
+          <button id="btn-request-server-call-perm" class="btn-primary compact" type="button">
+            <svg width="15" height="15"><use href="#icon-shield"/></svg>
+            <span>Ask Server Admin / Mod for Call Permission</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 2: Browser Microphone & Camera Permission + Live Preview -->
+      <div class="call-perm-card">
+        <div class="perm-status-row">
+          <div class="perm-status-info">
+            <strong>Microphone &amp; Camera Access</strong>
+            <span id="call-perm-device-desc">Grant browser permission to speak and share video directly over Wi-Fi.</span>
+          </div>
+          <div class="perm-pills-group">
+            <span id="call-perm-mic-pill" class="perm-pill pending">Mic: Ask</span>
+            <span id="call-perm-cam-pill" class="perm-pill pending">Cam: Ask</span>
+          </div>
+        </div>
+
+        <div class="call-perm-preview-box">
+          <video id="perm-preview-video" class="hidden is-mirror" autoplay playsinline muted></video>
+          <div id="perm-preview-placeholder" class="perm-preview-placeholder">
+            <div id="perm-preview-avatar" class="avatar-circle md" style="width:68px;height:68px;">LC</div>
+            <span id="perm-preview-caption">Camera preview is off</span>
+          </div>
+          <div class="call-perm-meter-wrap">
+            <svg width="14" height="14"><use href="#icon-mic"/></svg>
+            <div class="call-perm-meter">
+              <div id="perm-mic-meter-fill" class="call-perm-meter-fill" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="call-perm-device-btns">
+          <button id="btn-grant-mic-only" class="btn-ghost" type="button">
+            <svg width="15" height="15"><use href="#icon-mic"/></svg>
+            <span>Request Microphone</span>
+          </button>
+          <button id="btn-grant-mic-cam" class="btn-ghost" type="button">
+            <svg width="15" height="15"><use href="#icon-video"/></svg>
+            <span>Request Mic &amp; Camera</span>
+          </button>
+        </div>
+        <div id="call-perm-error" class="auth-error hidden" style="margin-top:10px;margin-bottom:0;"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-cancel-call-perm" type="button" class="btn-ghost">Cancel</button>
+        <button id="btn-join-voice-confirmed" type="button" class="btn-primary green compact">
+          <svg width="15" height="15"><use href="#icon-phone"/></svg>
+          <span>Join Voice Call</span>
+        </button>
+        <button id="btn-join-video-confirmed" type="button" class="btn-primary compact">
+          <svg width="15" height="15"><use href="#icon-video"/></svg>
+          <span>Join Video Call</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Image Lightbox with Scoped Download -->
+  <div id="lightboxModal" class="modal-backdrop hidden">
+    <div class="lightbox-frame">
+      <img id="lightbox-img" src="" alt="Preview" />
+      <div class="lightbox-bar">
+        <span id="lightbox-caption"></span>
+        <div class="lightbox-actions">
+          <a id="lightbox-download" class="btn-primary compact" href="#" download>
+            <svg width="15" height="15"><use href="#icon-download"/></svg>
+            <span>Download</span>
+          </a>
+          <button class="btn-ghost" data-close-modal="lightboxModal" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

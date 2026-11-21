@@ -1,0 +1,6 @@
+{
+  "name": "Local LAN Discord Replica",
+  "description": "A complete offline replica of Discord with servers, channels, direct messages, voice simulation, file vault, and SSE real-time chat running purely on local Python and vanilla web stack.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
