@@ -28,6 +28,77 @@
     ["🛠️", "tools build"], ["🔒", "lock secure"], ["📦", "package box"]
   ];
 
+  const BANNER_GRADIENTS = [
+    { id: "", label: "None", css: "" },
+    { id: "blurple", label: "Blurple", css: "linear-gradient(135deg, #5865F2 0%, #8B5CF6 50%, #EC4899 100%)" },
+    { id: "cyber", label: "Cyber", css: "linear-gradient(135deg, #0EA5E9 0%, #2563EB 50%, #10B981 100%)" },
+    { id: "sunset", label: "Sunset", css: "linear-gradient(135deg, #F97316 0%, #EF4444 50%, #9333EA 100%)" },
+    { id: "aurora", label: "Aurora", css: "linear-gradient(135deg, #10B981 0%, #06B6D4 50%, #6366F1 100%)" },
+    { id: "crimson", label: "Crimson", css: "linear-gradient(135deg, #991B1B 0%, #E11D48 55%, #F43F5E 100%)" },
+    { id: "gold", label: "Gold", css: "linear-gradient(135deg, #B45309 0%, #F59E0B 50%, #FDE047 100%)" },
+    { id: "midnight", label: "Midnight", css: "linear-gradient(135deg, #0F172A 0%, #312E81 55%, #581C87 100%)" },
+    { id: "sakura", label: "Sakura", css: "linear-gradient(135deg, #BE185D 0%, #EC4899 50%, #F9A8D4 100%)" },
+  ];
+
+  const AVATAR_DECORATIONS = [
+    { id: "", label: "None" },
+    { id: "neon_pulse", label: "Neon Pulse" },
+    { id: "glitch_ring", label: "Glitch Ring" },
+    { id: "sakura_sparkle", label: "Sakura Sparkle" },
+    { id: "cyber_grid", label: "Cyber Grid" },
+    { id: "gold_halo", label: "Gold Halo" },
+    { id: "flame", label: "Flame" },
+    { id: "aurora", label: "Aurora" },
+    { id: "pixel_crown", label: "Pixel Crown" },
+  ];
+
+  const PROFILE_EFFECTS = [
+    { id: "", label: "None" },
+    { id: "sparkles", label: "Sparkles" },
+    { id: "scanlines", label: "Scanlines" },
+    { id: "rain", label: "Rain" },
+    { id: "embers", label: "Embers" },
+    { id: "aurora_glow", label: "Aurora Glow" },
+    { id: "petals", label: "Petals" },
+  ];
+
+  const NITRO_THEME_PRESETS = [
+    { label: "Midnight Blurple", primary: "#1b1f44", accent: "#5865f2" },
+    { label: "Cyber Neon", primary: "#0d1f2d", accent: "#06b6d4" },
+    { label: "Sakura Rose", primary: "#2e1226", accent: "#ec4899" },
+    { label: "Emerald Matrix", primary: "#0c221b", accent: "#10b981" },
+    { label: "Crimson Ember", primary: "#2d1118", accent: "#e11d48" },
+    { label: "Sunset Dusk", primary: "#2b1629", accent: "#f97316" },
+  ];
+
+  const USER_BADGES = [
+    { id: "admin", label: "Server Admin", symbol: "#badge-admin" },
+    { id: "dev", label: "Localcord Developer", symbol: "#badge-dev" },
+    { id: "early_supporter", label: "Early Supporter", symbol: "#badge-early" },
+    { id: "lan_pioneer", label: "LAN Pioneer", symbol: "#badge-pioneer" },
+    { id: "booster", label: "Nitro Booster", symbol: "#badge-booster" },
+    { id: "bug_hunter", label: "Bug Hunter", symbol: "#badge-bughunter" },
+    { id: "verified_host", label: "Verified Wi-Fi Host", symbol: "#badge-host" },
+  ];
+
+  const ROLE_ICON_OPTIONS = [
+    { id: "", label: "No Icon" },
+    { id: "crown", label: "Crown" },
+    { id: "shield", label: "Shield" },
+    { id: "star", label: "Star" },
+    { id: "bolt", label: "Bolt" },
+    { id: "flame", label: "Flame" },
+    { id: "code", label: "Code" },
+    { id: "gem", label: "Gem" },
+    { id: "heart", label: "Heart" },
+  ];
+
+  const DEFAULT_ROLE_STYLES = {
+    admin: { label: "Admin", color: "#F0B232", icon: "crown", name_style: "glow" },
+    mod: { label: "Moderator", color: "#818CF8", icon: "shield", name_style: "solid" },
+    member: { label: "Member", color: "", icon: "", name_style: "solid" },
+  };
+
   const state = {
     demoMode: false,
     demoBannerDismissed: false,
@@ -43,6 +114,16 @@
     activeServerRequests: [],
     activeServerCallRequests: [],
     messages: [],
+
+    // Phase 2 Cosmetics, Role Styles, Notes & Appearance Preferences
+    userNotes: {},               // targetUserId -> note string
+    serverRoleStyles: {},        // serverId -> { admin, mod, member }
+    preferences: {
+      theme: "dark",
+      density: "cozy",
+      font_size: 15,
+      animate_gifs: true,
+    },
 
     activeView: "chat",          // 'chat' | 'friends' | 'discover'
     activeServerId: null,        // null when in Home / DM
@@ -62,6 +143,9 @@
     typingUsers: {},
     lastTypingSent: 0,
     sse: null,
+
+    popoutUserId: null,
+    fullProfileUserId: null,
 
     // Direct P2P WebRTC state (zero server media relay)
     rtc: {
@@ -106,6 +190,13 @@
     selectedServerColor: "#5865F2",
     selectedAvatarColor: "#5865F2",
     selectedBannerColor: "#5865F2",
+    selectedBannerGradient: "",
+    selectedDecoration: "",
+    selectedProfileEffect: "",
+    selectedProfileThemePrimary: "",
+    selectedProfileThemeAccent: "",
+    selectedBadges: [],
+    selectedServerBannerGradient: "",
   };
 
   let demoNextId = 9000;
@@ -115,6 +206,24 @@
     requestsByServer: {},
     callRequestsByServer: {},
     discover: [],
+  };
+
+  // GIF first-frame static snapshot cache (for hover-to-animate GIF setting)
+  const gifStaticFrameCache = new Map();
+
+  // Interactive Circular Cropper Modal State
+  const cropState = {
+    file: null,
+    isGif: false,
+    img: null,
+    objectUrl: null,
+    zoom: 1,
+    offsetX: 0,
+    offsetY: 0,
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+    onComplete: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -143,6 +252,7 @@
     const s = String(url ?? "").trim();
     return (
       s.startsWith("/api/files/") ||
+      s.startsWith("/uploads/") ||
       s.startsWith("blob:") ||
       s.startsWith("data:image/") ||
       s.startsWith("data:audio/") ||
@@ -150,6 +260,194 @@
       s.startsWith("data:text/") ||
       s.startsWith("data:application/")
     );
+  }
+
+  function isSafeCssGradient(val) {
+    const s = String(val ?? "").trim();
+    if (!s || s.length > 260) return false;
+    if (!/^(linear|radial|conic)-gradient\(/i.test(s)) return false;
+    if (/url\s*\(|expression|;|<|>|javascript:/i.test(s)) return false;
+    return true;
+  }
+
+  function isGifUrl(url) {
+    const s = String(url ?? "").toLowerCase();
+    return s.endsWith(".gif") || s.includes(".gif?") || s.startsWith("data:image/gif");
+  }
+
+  function ensureGifStaticFrame(url) {
+    if (!url || !isSafeMediaUrl(url) || !isGifUrl(url) || gifStaticFrameCache.has(url)) return;
+    gifStaticFrameCache.set(url, null);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        const size = 96;
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext("2d");
+        const scale = Math.max(size / img.naturalWidth, size / img.naturalHeight);
+        const w = img.naturalWidth * scale;
+        const h = img.naturalHeight * scale;
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        const snap = c.toDataURL("image/png");
+        gifStaticFrameCache.set(url, snap);
+        document.querySelectorAll(`img.avatar-gif-static[data-gif-src="${CSS.escape(url)}"]`).forEach((el) => {
+          el.src = snap;
+        });
+      } catch (_) {}
+    };
+    img.src = url;
+  }
+
+  function getUserById(uid) {
+    const id = Number(uid);
+    if (!id) return null;
+    return (
+      state.activeMembers.find((m) => Number(m.id) === id) ||
+      state.allUsers.find((u) => Number(u.id) === id) ||
+      (state.user && Number(state.user.id) === id ? state.user : null)
+    );
+  }
+
+  function getServerRoleStyles(serverId) {
+    const raw = (serverId && state.serverRoleStyles[String(serverId)]) || {};
+    const srv = serverId ? getServerById(serverId) : null;
+    const merged = { ...(srv?.role_styles || {}), ...raw };
+    return {
+      admin: { ...DEFAULT_ROLE_STYLES.admin, ...(merged.admin || {}) },
+      mod: { ...DEFAULT_ROLE_STYLES.mod, ...(merged.mod || {}) },
+      member: { ...DEFAULT_ROLE_STYLES.member, ...(merged.member || {}) },
+    };
+  }
+
+  function getMemberRoleStyle(userOrMsg, serverId) {
+    if (!serverId) return null;
+    const styles = getServerRoleStyles(serverId);
+    let role = userOrMsg?.role || null;
+    if (!role && userOrMsg) {
+      const uid = Number(userOrMsg.user_id || userOrMsg.id);
+      const mem = state.activeMembers.find((m) => Number(m.id) === uid);
+      if (mem) role = mem.is_owner ? "admin" : (mem.role || "member");
+    }
+    if (!role) return null;
+    if (userOrMsg?.is_owner) role = "admin";
+    return styles[role] || styles.member;
+  }
+
+  function renderRoleIconSvg(iconId, color = "currentColor", size = 14) {
+    if (!iconId || !ROLE_ICON_OPTIONS.some((o) => o.id === iconId)) return "";
+    return `<span class="role-inline-icon" style="color:${escapeAttr(color || "currentColor")}" title="${escapeAttr(iconId)}"><svg width="${size}" height="${size}"><use href="#ricon-${escapeAttr(iconId)}"/></svg></span>`;
+  }
+
+  function renderStyledRoleName(name, roleStyle, opts = {}) {
+    const safeName = escapeHtml(name);
+    if (!roleStyle) return safeName;
+    const color = roleStyle.color || "";
+    const ns = roleStyle.name_style || "solid";
+    const iconHtml = opts.showIcon !== false && roleStyle.icon ? renderRoleIconSvg(roleStyle.icon, color || "var(--amber)", opts.iconSize || 14) : "";
+    const styleAttr = color ? `--role-color:${escapeAttr(color)};color:${escapeAttr(color)};` : "";
+    const cls = ns && ns !== "solid" ? `role-name-styled style-${escapeAttr(ns)}` : "";
+    return `<span class="${cls}" style="${styleAttr}">${safeName}</span>${iconHtml}`;
+  }
+
+  function renderAvatarHtml(entity, sizeClass = "size-40", opts = {}) {
+    const uid = Number(entity?.user_id || entity?.peer_id || entity?.id || 0);
+    const full = uid ? getUserById(uid) : null;
+    const merged = { ...(full || {}), ...(entity || {}) };
+    const useServerOverride = opts.serverContext !== false && state.activeServerId !== null;
+    const dn = opts.label || (useServerOverride && (merged.nickname || merged.server_nickname)) || displayNameOf(merged);
+    const color = merged.avatar_color || merged.peer_avatar_color || "#5865F2";
+    const srvAvatar = useServerOverride ? (merged.server_avatar_url || "") : "";
+    const rawAvatarUrl = opts.forceGlobalAvatar
+      ? (merged.avatar_url || merged.peer_avatar_url || "")
+      : (srvAvatar || merged.avatar_url || merged.peer_avatar_url || "");
+    const safeUrl = isSafeMediaUrl(rawAvatarUrl) ? rawAvatarUrl : "";
+    const isGif = safeUrl && isGifUrl(safeUrl);
+    if (isGif) ensureGifStaticFrame(safeUrl);
+
+    const deco = opts.noDecoration ? "" : (merged.avatar_decoration || merged.peer_avatar_decoration || "");
+    const validDeco = AVATAR_DECORATIONS.some((d) => d.id && d.id === deco) ? deco : "";
+
+    let circleSizeClass = "";
+    if (sizeClass === "size-64") circleSizeClass = " md";
+    else if (sizeClass === "size-80") circleSizeClass = " lg";
+    else if (sizeClass === "size-96") circleSizeClass = " xl";
+
+    let innerImg = "";
+    if (safeUrl) {
+      if (isGif) {
+        const snap = gifStaticFrameCache.get(safeUrl) || safeUrl;
+        innerImg =
+          `<img class="avatar-img avatar-gif-live" src="${escapeAttr(safeUrl)}" alt="${escapeAttr(dn)}" />` +
+          `<img class="avatar-img avatar-gif-static" src="${escapeAttr(snap)}" data-gif-src="${escapeAttr(safeUrl)}" alt="${escapeAttr(dn)}" />`;
+      } else {
+        innerImg = `<img class="avatar-img" src="${escapeAttr(safeUrl)}" alt="${escapeAttr(dn)}" />`;
+      }
+    }
+
+    const statusBadge = opts.status
+      ? `<span class="status-svg-badge ${opts.statusSize || ""} ${opts.cutout || "cutout-stage"}">${statusSvg(opts.status)}</span>`
+      : "";
+
+    const decoHtml = validDeco ? `<span class="avatar-decoration-ring deco-${escapeAttr(validDeco)}" aria-hidden="true"></span>` : "";
+
+    return `
+      <div class="avatar-wrap ${escapeAttr(sizeClass)}">
+        <div class="avatar-circle${circleSizeClass}${isGif ? " is-gif" : ""}" style="background:${escapeAttr(color)}">
+          ${safeUrl ? innerImg : escapeHtml(initials(dn))}
+        </div>
+        ${decoHtml}
+        ${statusBadge}
+      </div>
+    `;
+  }
+
+  function renderBadgesHtml(badgesArr) {
+    const arr = Array.isArray(badgesArr) ? badgesArr : [];
+    const items = arr
+      .map((id) => USER_BADGES.find((b) => b.id === id))
+      .filter(Boolean);
+    if (items.length === 0) return "";
+    return items
+      .map((b) => `<span class="profile-badge-item" title="${escapeAttr(b.label)}"><svg width="18" height="18"><use href="${b.symbol}"/></svg></span>`)
+      .join("");
+  }
+
+  function applyBannerStyle(el, obj) {
+    if (!el || !obj) return;
+    const bUrl = obj.banner_url || obj.peer_banner_url || "";
+    const bGrad = obj.banner_gradient || obj.peer_banner_gradient || "";
+    const bColor = obj.banner_color || obj.peer_banner_color || obj.avatar_color || "#5865F2";
+    el.style.backgroundImage = "";
+    el.style.backgroundColor = bColor;
+    if (isSafeMediaUrl(bUrl)) {
+      el.style.backgroundImage = `url("${bUrl.replace(/"/g, "%22")}")`;
+    } else if (isSafeCssGradient(bGrad)) {
+      el.style.backgroundImage = bGrad;
+    }
+  }
+
+  function applyCardProfileTheme(cardEl, effectEl, u) {
+    if (!cardEl) return;
+    const p = u?.profile_theme_primary || "";
+    const a = u?.profile_theme_accent || "";
+    if (p && a && /^#[0-9a-fA-F]{6}$/.test(p) && /^#[0-9a-fA-F]{6}$/.test(a)) {
+      cardEl.classList.add("has-profile-theme");
+      cardEl.style.setProperty("--prof-primary", p);
+      cardEl.style.setProperty("--prof-accent", a);
+    } else {
+      cardEl.classList.remove("has-profile-theme");
+      cardEl.style.removeProperty("--prof-primary");
+      cardEl.style.removeProperty("--prof-accent");
+    }
+    if (effectEl) {
+      effectEl.className = "profile-effect-layer";
+      const eff = u?.profile_effect || "";
+      if (eff && PROFILE_EFFECTS.some((e) => e.id === eff)) {
+        effectEl.classList.add(`effect-${eff}`);
+      }
+    }
   }
 
   function displayNameOf(u) {
@@ -349,16 +647,71 @@
   }
 
   // =========================================================================
-  // THEME MANAGEMENT
+  // THEME, DENSITY, FONT SIZE & GIF ANIMATION ENGINE
   // =========================================================================
-  function applyTheme(theme) {
-    const valid = ["dark", "amoled", "midnight", "obsidian"];
-    const chosen = valid.includes(theme) ? theme : "dark";
+  function applyTheme(theme, persist = true) {
+    const aliasMap = { midnight: "midnight_blurple", obsidian: "mint" };
+    const normalized = aliasMap[theme] || theme;
+    const valid = ["dark", "amoled", "light", "midnight_blurple", "crimson", "mint", "sunset"];
+    const chosen = valid.includes(normalized) ? normalized : "dark";
+    state.preferences.theme = chosen;
     document.documentElement.setAttribute("data-theme", chosen);
-    try { localStorage.setItem("localcord_theme", chosen); } catch (_) {}
+    if (persist) {
+      try { localStorage.setItem("localcord_theme", chosen); } catch (_) {}
+    }
     document.querySelectorAll(".theme-card").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.themeChoice === chosen);
     });
+  }
+
+  function applyDensity(density, persist = true) {
+    const chosen = density === "compact" ? "compact" : "cozy";
+    state.preferences.density = chosen;
+    document.documentElement.setAttribute("data-density", chosen);
+    if (persist) {
+      try { localStorage.setItem("localcord_density", chosen); } catch (_) {}
+    }
+    document.querySelectorAll("[data-density-choice]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.densityChoice === chosen);
+    });
+  }
+
+  function applyFontSize(px, persist = true) {
+    const clamped = Math.min(20, Math.max(12, Number(px) || 15));
+    state.preferences.font_size = clamped;
+    document.documentElement.style.setProperty("--chat-font-size", `${clamped}px`);
+    if (persist) {
+      try { localStorage.setItem("localcord_font_size", String(clamped)); } catch (_) {}
+    }
+    const slider = $("appearance-font-slider");
+    const valEl = $("appearance-font-value");
+    if (slider) slider.value = String(clamped);
+    if (valEl) valEl.textContent = `${clamped}px`;
+  }
+
+  function applyAnimateGifs(enabled, persist = true) {
+    const val = Boolean(enabled);
+    state.preferences.animate_gifs = val;
+    document.documentElement.setAttribute("data-animate-gifs", val ? "true" : "false");
+    if (persist) {
+      try { localStorage.setItem("localcord_animate_gifs", val ? "1" : "0"); } catch (_) {}
+    }
+    const toggle = $("appearance-animate-gifs");
+    if (toggle) toggle.checked = val;
+  }
+
+  function applyAllPreferences(prefs = {}, persist = true) {
+    applyTheme(prefs.theme || localStorage.getItem("localcord_theme") || "dark", persist);
+    applyDensity(prefs.density || localStorage.getItem("localcord_density") || "cozy", persist);
+    applyFontSize(prefs.font_size || localStorage.getItem("localcord_font_size") || 15, persist);
+    const storedGif = localStorage.getItem("localcord_animate_gifs");
+    const gifVal = prefs.animate_gifs !== undefined ? Boolean(prefs.animate_gifs) : (storedGif === null ? true : storedGif === "1");
+    applyAnimateGifs(gifVal, persist);
+  }
+
+  function syncPreferencesToServer() {
+    if (state.demoMode || !state.user) return;
+    api("/api/profile", { method: "POST", body: { preferences: { ...state.preferences } } }).catch(() => {});
   }
 
   // =========================================================================
@@ -421,46 +774,78 @@
       username: "alex_rivera",
       discriminator: "4092",
       avatar_color: "#5865F2",
+      avatar_url: "",
       banner_color: "#4752C4",
+      banner_url: "",
+      banner_gradient: "linear-gradient(135deg, #5865F2 0%, #8B5CF6 50%, #EC4899 100%)",
+      avatar_decoration: "aurora",
+      profile_theme_primary: "#1b1f44",
+      profile_theme_accent: "#5865f2",
+      profile_effect: "sparkles",
+      pronouns: "he/him",
+      custom_status_emoji: "⚡",
+      badges: ["admin", "dev", "early_supporter", "verified_host"],
       status: "online",
       custom_status: "Hosting Localcord on iPad Wi-Fi",
-      bio: "Systems architect testing Localcord offline — P2P WebRTC calls, role-based access, and per-channel files.",
+      bio: "Principal architect testing **Localcord** offline — *Nitro profile themes*, animated avatar frames, and P2P WebRTC calls.",
       created_at: now - 86400 * 30,
     };
 
     const maya = {
       id: 2, display_name: "Maya Lin", username: "maya_lin", discriminator: "1824",
-      avatar_color: "#23A55A", banner_color: "#1B7A43", status: "online",
-      custom_status: "Ready for P2P video call",
-      bio: "UI engineer focused on zero-latency offline tools.", created_at: now - 86400 * 24
+      avatar_color: "#23A55A", avatar_url: "", banner_color: "#1B7A43", banner_url: "",
+      banner_gradient: "linear-gradient(135deg, #BE185D 0%, #EC4899 50%, #F9A8D4 100%)",
+      avatar_decoration: "sakura_sparkle", profile_theme_primary: "#2e1226", profile_theme_accent: "#ec4899",
+      profile_effect: "petals", pronouns: "she/her", custom_status_emoji: "🎨",
+      badges: ["dev", "booster", "lan_pioneer"],
+      status: "online", custom_status: "Designing Nitro cosmetics",
+      bio: "UI engineer focused on **zero-latency** offline tools and crisp micro-interactions.", created_at: now - 86400 * 24
     };
     const jordan = {
       id: 3, display_name: "Jordan Vance", username: "jordan_v", discriminator: "7731",
-      avatar_color: "#F0B232", banner_color: "#B98112", status: "idle",
-      custom_status: "Reviewing LAN notes",
-      bio: "Backend & SQLite WAL enthusiast.", created_at: now - 86400 * 18
+      avatar_color: "#F0B232", avatar_url: "", banner_color: "#B98112", banner_url: "",
+      banner_gradient: "linear-gradient(135deg, #0EA5E9 0%, #2563EB 50%, #10B981 100%)",
+      avatar_decoration: "cyber_grid", profile_theme_primary: "#0c221b", profile_theme_accent: "#10b981",
+      profile_effect: "scanlines", pronouns: "they/them", custom_status_emoji: "🛠️",
+      badges: ["bug_hunter", "lan_pioneer"],
+      status: "idle", custom_status: "Auditing SQLite WAL locks",
+      bio: "Backend & `SQLite WAL` enthusiast. Click my profile to leave a private note!", created_at: now - 86400 * 18
     };
     const devon = {
       id: 4, display_name: "Devon Brooks", username: "devon_b", discriminator: "9042",
-      avatar_color: "#3B82F6", banner_color: "#1D4ED8", status: "dnd",
-      custom_status: "In Focus Session",
+      avatar_color: "#3B82F6", avatar_url: "", banner_color: "#1D4ED8", banner_url: "",
+      banner_gradient: "linear-gradient(135deg, #F97316 0%, #EF4444 50%, #9333EA 100%)",
+      avatar_decoration: "flame", profile_theme_primary: "#2d1118", profile_theme_accent: "#e11d48",
+      profile_effect: "embers", pronouns: "he/they", custom_status_emoji: "🔥",
+      badges: ["early_supporter"],
+      status: "dnd", custom_status: "In Focus Session",
       bio: "Network security & local WebRTC tester.", created_at: now - 86400 * 14
     };
     const priya = {
       id: 5, display_name: "Priya Nair", username: "priya_nair", discriminator: "3105",
-      avatar_color: "#EB459E", banner_color: "#BE185D", status: "online",
-      custom_status: "Waiting for Studio HQ approval",
+      avatar_color: "#EB459E", avatar_url: "", banner_color: "#BE185D", banner_url: "",
+      banner_gradient: "", avatar_decoration: "neon_pulse", profile_theme_primary: "", profile_theme_accent: "",
+      profile_effect: "", pronouns: "she/her", custom_status_emoji: "✨",
+      badges: ["early_supporter"],
+      status: "online", custom_status: "Waiting for Studio HQ approval",
       bio: "Design lead on the studio Wi-Fi.", created_at: now - 86400 * 9
     };
     const sam = {
       id: 6, display_name: "Sam Chen", username: "sam_chen", discriminator: "6218",
-      avatar_color: "#10B981", banner_color: "#047857", status: "offline",
-      custom_status: "",
+      avatar_color: "#10B981", avatar_url: "", banner_color: "#047857", banner_url: "",
+      banner_gradient: "", avatar_decoration: "gold_halo", profile_theme_primary: "", profile_theme_accent: "",
+      profile_effect: "", pronouns: "", custom_status_emoji: "",
+      badges: ["lan_pioneer"],
+      status: "offline", custom_status: "",
       bio: "Weekend LAN party organizer.", created_at: now - 86400 * 6
     };
 
     state.user = me;
     state.allUsers = [me, maya, jordan, devon, priya, sam];
+    state.userNotes = {
+      "2": "Lead UI reviewer — loves Sakura theme & gradient roles.",
+      "3": "Ask Jordan about SHAKE-256 streaming benchmarks.",
+    };
     state.friends = [
       { ...maya, rel_status: "accepted" },
       { ...jordan, rel_status: "accepted" },
@@ -468,19 +853,38 @@
       { ...priya, rel_status: "pending_in" },
     ];
 
+    state.serverRoleStyles = {
+      "101": {
+        admin: { label: "Studio Admin", color: "#F59E0B", icon: "crown", name_style: "gradient" },
+        mod: { label: "Moderator", color: "#38BDF8", icon: "shield", name_style: "glow" },
+        member: { label: "Member", color: "#E2E8F0", icon: "", name_style: "solid" },
+      },
+      "102": {
+        admin: { label: "Host", color: "#34D399", icon: "star", name_style: "neon" },
+        mod: { label: "Mod", color: "#A78BFA", icon: "bolt", name_style: "solid" },
+        member: { label: "Scholar", color: "", icon: "", name_style: "solid" },
+      },
+    };
+
     state.servers = [
       {
         id: 101,
         name: "Localcord Studio",
         icon: "LS",
+        icon_url: "",
         description: "Protected studio workspace — Admins & Mods approve new members and voice/video call permissions.",
         banner_color: "#5865F2",
+        banner_url: "",
+        banner_gradient: "linear-gradient(135deg, #312E81 0%, #5865F2 50%, #EC4899 100%)",
         owner_id: me.id,
         invite_code: "LC2026",
         require_approval: 1,
         require_call_permission: 1,
         my_role: "admin",
         my_can_call: 1,
+        my_nickname: "",
+        my_server_avatar_url: "",
+        role_styles: state.serverRoleStyles["101"],
         pending_requests_count: 1,
         pending_call_requests_count: 1,
       },
@@ -488,14 +892,20 @@
         id: 102,
         name: "Wi-Fi Study Commons",
         icon: "SC",
+        icon_url: "",
         description: "Open study server with auto-join enabled; voice/video calls require Admin/Mod permission.",
         banner_color: "#23A55A",
+        banner_url: "",
+        banner_gradient: "linear-gradient(135deg, #064E3B 0%, #10B981 55%, #0EA5E9 100%)",
         owner_id: maya.id,
         invite_code: "OPEN99",
         require_approval: 0,
         require_call_permission: 1,
         my_role: "member",
         my_can_call: 0,
+        my_nickname: "Alex (Study Mode)",
+        my_server_avatar_url: "",
+        role_styles: state.serverRoleStyles["102"],
         pending_requests_count: 0,
         pending_call_requests_count: 0,
       },
@@ -503,7 +913,7 @@
 
     state.channels = [
       { id: 201, server_id: 101, name: "announcements", type: "announcement", category: "INFORMATION", topic: "Official Localcord Wi-Fi studio announcements" },
-      { id: 202, server_id: 101, name: "general", type: "text", category: "TEXT CHANNELS", topic: "Main studio chat — try /poll, attach unlimited encrypted files, or check Channel Files" },
+      { id: 202, server_id: 101, name: "general", type: "text", category: "TEXT CHANNELS", topic: "Main studio chat — click any avatar for Nitro popouts, decorations, notes & quick DM" },
       { id: 203, server_id: 101, name: "design-critique", type: "text", category: "TEXT CHANNELS", topic: "Private channel assets & screenshots" },
       { id: 204, server_id: 101, name: "Studio Voice & Video", type: "voice", category: "VOICE CHANNELS", topic: "Direct Wi-Fi P2P WebRTC audio & video room" },
       { id: 205, server_id: 102, name: "study-lounge", type: "text", category: "TEXT CHANNELS", topic: "Open auto-join study notes & polls" },
@@ -514,28 +924,36 @@
       {
         id: 301, type: "dm", peer_id: maya.id, peer_display_name: maya.display_name,
         peer_username: maya.username, peer_discriminator: maya.discriminator,
-        peer_avatar_color: maya.avatar_color, peer_banner_color: maya.banner_color,
-        peer_status: maya.status, peer_custom_status: maya.custom_status, peer_bio: maya.bio,
+        peer_avatar_color: maya.avatar_color, peer_avatar_url: maya.avatar_url,
+        peer_avatar_decoration: maya.avatar_decoration,
+        peer_banner_color: maya.banner_color, peer_banner_url: maya.banner_url,
+        peer_banner_gradient: maya.banner_gradient, peer_pronouns: maya.pronouns,
+        peer_status: maya.status, peer_custom_status: maya.custom_status,
+        peer_custom_status_emoji: maya.custom_status_emoji, peer_bio: maya.bio,
       },
       {
         id: 302, type: "dm", peer_id: jordan.id, peer_display_name: jordan.display_name,
         peer_username: jordan.username, peer_discriminator: jordan.discriminator,
-        peer_avatar_color: jordan.avatar_color, peer_banner_color: jordan.banner_color,
-        peer_status: jordan.status, peer_custom_status: jordan.custom_status, peer_bio: jordan.bio,
+        peer_avatar_color: jordan.avatar_color, peer_avatar_url: jordan.avatar_url,
+        peer_avatar_decoration: jordan.avatar_decoration,
+        peer_banner_color: jordan.banner_color, peer_banner_url: jordan.banner_url,
+        peer_banner_gradient: jordan.banner_gradient, peer_pronouns: jordan.pronouns,
+        peer_status: jordan.status, peer_custom_status: jordan.custom_status,
+        peer_custom_status_emoji: jordan.custom_status_emoji, peer_bio: jordan.bio,
       },
     ];
 
     demoStore.membersByServer = {
       101: [
-        { ...me, role: "admin", can_call: 1, is_owner: true },
-        { ...maya, role: "mod", can_call: 1, is_owner: false },
-        { ...jordan, role: "member", can_call: 0, is_owner: false },
-        { ...devon, role: "member", can_call: 1, is_owner: false },
+        { ...me, role: "admin", can_call: 1, is_owner: true, nickname: "", server_avatar_url: "" },
+        { ...maya, role: "mod", can_call: 1, is_owner: false, nickname: "", server_avatar_url: "" },
+        { ...jordan, role: "member", can_call: 0, is_owner: false, nickname: "", server_avatar_url: "" },
+        { ...devon, role: "member", can_call: 1, is_owner: false, nickname: "", server_avatar_url: "" },
       ],
       102: [
-        { ...maya, role: "admin", can_call: 1, is_owner: true },
-        { ...me, role: "member", can_call: 0, is_owner: false },
-        { ...sam, role: "member", can_call: 0, is_owner: false },
+        { ...maya, role: "admin", can_call: 1, is_owner: true, nickname: "", server_avatar_url: "" },
+        { ...me, role: "member", can_call: 0, is_owner: false, nickname: "Alex (Study Mode)", server_avatar_url: "" },
+        { ...sam, role: "member", can_call: 0, is_owner: false, nickname: "", server_avatar_url: "" },
       ],
     };
 
@@ -564,30 +982,34 @@
     // ALL created servers shown on Discover LAN Servers
     demoStore.discover = [
       {
-        id: 101, name: "Localcord Studio", icon: "LS",
+        id: 101, name: "Localcord Studio", icon: "LS", icon_url: "",
         description: "Protected studio workspace — Admins & Mods approve new members.",
-        banner_color: "#5865F2", invite_code: "LC2026", require_approval: 1,
+        banner_color: "#5865F2", banner_url: "", banner_gradient: "linear-gradient(135deg, #312E81 0%, #5865F2 50%, #EC4899 100%)",
+        invite_code: "LC2026", require_approval: 1,
         owner_display_name: me.display_name, owner_username: me.username,
         member_count: 4, joined: 1, pending_request: 0,
       },
       {
-        id: 102, name: "Wi-Fi Study Commons", icon: "SC",
+        id: 102, name: "Wi-Fi Study Commons", icon: "SC", icon_url: "",
         description: "Open study server with auto-join enabled for everyone on LAN.",
-        banner_color: "#23A55A", invite_code: "OPEN99", require_approval: 0,
+        banner_color: "#23A55A", banner_url: "", banner_gradient: "linear-gradient(135deg, #064E3B 0%, #10B981 55%, #0EA5E9 100%)",
+        invite_code: "OPEN99", require_approval: 0,
         owner_display_name: maya.display_name, owner_username: maya.username,
         member_count: 3, joined: 1, pending_request: 0,
       },
       {
-        id: 103, name: "Weekend LAN Arcade", icon: "LA",
+        id: 103, name: "Weekend LAN Arcade", icon: "LA", icon_url: "",
         description: "Auto-join is ON (approval turned off) — hop straight into tournaments & voice rooms.",
-        banner_color: "#F97316", invite_code: "PLAY24", require_approval: 0,
+        banner_color: "#F97316", banner_url: "", banner_gradient: "linear-gradient(135deg, #F97316 0%, #EF4444 50%, #9333EA 100%)",
+        invite_code: "PLAY24", require_approval: 0,
         owner_display_name: sam.display_name, owner_username: sam.username,
         member_count: 5, joined: 0, pending_request: 0,
       },
       {
-        id: 104, name: "Hardware Lab Ops", icon: "HL",
+        id: 104, name: "Hardware Lab Ops", icon: "HL", icon_url: "",
         description: "Restricted engineering server — requires Admin or Mod approval to enter.",
-        banner_color: "#EB459E", invite_code: "LAB404", require_approval: 1,
+        banner_color: "#EB459E", banner_url: "", banner_gradient: "linear-gradient(135deg, #0F172A 0%, #312E81 55%, #581C87 100%)",
+        invite_code: "LAB404", require_approval: 1,
         owner_display_name: devon.display_name, owner_username: devon.username,
         member_count: 2, joined: 0, pending_request: 0,
       },
@@ -719,8 +1141,9 @@
   // BOOTSTRAP & SSE (LIVE LAN MODE)
   // =========================================================================
   async function boot() {
-    applyTheme(localStorage.getItem("localcord_theme") || "dark");
+    applyAllPreferences({}, false);
     initColorSwatches();
+    initCosmeticPickers();
     renderEmojiGrid("");
     bindEvents();
 
@@ -782,6 +1205,11 @@
     state.allUsers = data.all_users || [];
     state.unread = data.unread || {};
     state.rtc.rooms = data.rtc_rooms || {};
+    state.serverRoleStyles = data.server_role_styles || {};
+    state.userNotes = data.user_notes || {};
+    if (state.user?.preferences && typeof state.user.preferences === "object") {
+      applyAllPreferences(state.user.preferences, true);
+    }
 
     $("auth-screen").classList.add("hidden");
     $("app-shell").classList.remove("hidden");
@@ -874,27 +1302,61 @@
     es.addEventListener("presence_update", (e) => {
       const d = JSON.parse(e.data);
       const patch = (u) => {
-        if (d.display_name) u.display_name = d.display_name;
-        if (d.status) u.status = d.status;
-        if (d.custom_status !== undefined) u.custom_status = d.custom_status;
-        if (d.bio !== undefined) u.bio = d.bio;
-        if (d.avatar_color) u.avatar_color = d.avatar_color;
-        if (d.banner_color) u.banner_color = d.banner_color;
+        const fields = [
+          "display_name", "status", "custom_status", "custom_status_emoji",
+          "pronouns", "bio", "avatar_color", "avatar_url",
+          "banner_color", "banner_url", "banner_gradient",
+          "avatar_decoration", "profile_theme_primary", "profile_theme_accent",
+          "profile_effect", "badges"
+        ];
+        fields.forEach((f) => {
+          if (d[f] !== undefined) u[f] = d[f];
+        });
       };
       if (state.user && state.user.id === d.user_id) patch(state.user);
       state.allUsers.filter((u) => u.id === d.user_id).forEach(patch);
       state.friends.filter((u) => u.id === d.user_id).forEach(patch);
       state.activeMembers.filter((u) => u.id === d.user_id).forEach(patch);
       state.dms.filter((dm) => dm.peer_id === d.user_id).forEach((dm) => {
-        if (d.display_name) dm.peer_display_name = d.display_name;
-        if (d.status) dm.peer_status = d.status;
+        if (d.display_name !== undefined) dm.peer_display_name = d.display_name;
+        if (d.status !== undefined) dm.peer_status = d.status;
         if (d.custom_status !== undefined) dm.peer_custom_status = d.custom_status;
-        if (d.avatar_color) dm.peer_avatar_color = d.avatar_color;
+        if (d.custom_status_emoji !== undefined) dm.peer_custom_status_emoji = d.custom_status_emoji;
+        if (d.avatar_color !== undefined) dm.peer_avatar_color = d.avatar_color;
+        if (d.avatar_url !== undefined) dm.peer_avatar_url = d.avatar_url;
+        if (d.avatar_decoration !== undefined) dm.peer_avatar_decoration = d.avatar_decoration;
+        if (d.banner_color !== undefined) dm.peer_banner_color = d.banner_color;
+        if (d.banner_url !== undefined) dm.peer_banner_url = d.banner_url;
+        if (d.banner_gradient !== undefined) dm.peer_banner_gradient = d.banner_gradient;
+        if (d.pronouns !== undefined) dm.peer_pronouns = d.pronouns;
       });
       renderUserDock();
       renderSidebar();
       renderMembersList();
+      if (state.activeView === "chat") renderMessages(false);
       if (state.activeView === "friends") renderFriendsView();
+    });
+
+    es.addEventListener("member_profile_updated", (e) => {
+      const d = JSON.parse(e.data);
+      const srv = getServerById(d.server_id);
+      if (srv && state.user && Number(d.user_id) === Number(state.user.id)) {
+        if (d.nickname !== undefined) srv.my_nickname = d.nickname;
+        if (d.server_avatar_url !== undefined) srv.my_server_avatar_url = d.server_avatar_url;
+      }
+      if (Number(d.server_id) === Number(state.activeServerId)) {
+        const mem = state.activeMembers.find((m) => Number(m.id) === Number(d.user_id));
+        if (mem) {
+          if (d.nickname !== undefined) mem.nickname = d.nickname;
+          if (d.server_avatar_url !== undefined) mem.server_avatar_url = d.server_avatar_url;
+        }
+        state.messages.filter((m) => Number(m.user_id) === Number(d.user_id)).forEach((m) => {
+          if (d.nickname !== undefined) m.server_nickname = d.nickname;
+          if (d.server_avatar_url !== undefined) m.server_avatar_url = d.server_avatar_url;
+        });
+        renderMembersList();
+        if (state.activeView === "chat") renderMessages(false);
+      }
     });
 
     es.addEventListener("channel_created", (e) => {
@@ -924,16 +1386,32 @@
       const d = JSON.parse(e.data);
       const srv = getServerById(d.server_id);
       if (srv) {
-        srv.name = d.name;
-        srv.description = d.description;
-        srv.require_approval = d.require_approval;
-        if (d.require_call_permission !== undefined) {
-          srv.require_call_permission = d.require_call_permission;
-        }
+        if (d.name !== undefined) srv.name = d.name;
+        if (d.description !== undefined) srv.description = d.description;
+        if (d.require_approval !== undefined) srv.require_approval = d.require_approval;
+        if (d.require_call_permission !== undefined) srv.require_call_permission = d.require_call_permission;
+        if (d.icon_url !== undefined) srv.icon_url = d.icon_url;
+        if (d.banner_url !== undefined) srv.banner_url = d.banner_url;
+        if (d.banner_color !== undefined) srv.banner_color = d.banner_color;
+        if (d.banner_gradient !== undefined) srv.banner_gradient = d.banner_gradient;
         renderGuildRail();
         renderSidebar();
+        if (state.activeView === "discover") loadDiscoverServers();
         if (state.callPerm.open && Number(state.callPerm.serverId) === Number(d.server_id)) {
           refreshCallPermModalState();
+        }
+      }
+    });
+
+    es.addEventListener("server_roles_updated", (e) => {
+      const d = JSON.parse(e.data);
+      if (d.server_id && d.role_styles) {
+        state.serverRoleStyles[String(d.server_id)] = d.role_styles;
+        const srv = getServerById(d.server_id);
+        if (srv) srv.role_styles = d.role_styles;
+        if (Number(state.activeServerId) === Number(d.server_id)) {
+          renderMembersList();
+          if (state.activeView === "chat") renderMessages(false);
         }
       }
     });
@@ -1105,12 +1583,16 @@
         ? (srv.pending_requests_count || 0) + (srv.pending_call_requests_count || 0)
         : 0;
       const badgeTotal = unreadCount + pendingStaff;
-      const bgStyle = active ? `background:${escapeAttr(srv.banner_color || "#5865F2")};` : "";
+      const hasImg = isSafeMediaUrl(srv.icon_url);
+      const bgStyle = !hasImg && active ? `background:${escapeAttr(srv.banner_color || "#5865F2")};` : "";
+      const inner = hasImg
+        ? `<img class="guild-btn-img" src="${escapeAttr(srv.icon_url)}" alt="${escapeAttr(srv.name)}" />`
+        : escapeHtml(srv.icon || initials(srv.name));
       return `
         <div class="guild-item-wrap ${active ? "is-active" : ""} ${badgeTotal > 0 ? "has-unread" : ""}">
           <span class="guild-pill"></span>
           <button class="guild-btn ${active ? "active" : ""}" style="${bgStyle}" data-server-id="${srv.id}" data-tooltip="${escapeAttr(srv.name)}" type="button">
-            ${escapeHtml(srv.icon || initials(srv.name))}
+            ${inner}
             ${badgeTotal > 0 ? `<span class="guild-badge">${badgeTotal > 99 ? "99+" : badgeTotal}</span>` : ""}
           </button>
         </div>
@@ -1121,18 +1603,24 @@
   function renderUserDock() {
     if (!state.user) return;
     const dn = displayNameOf(state.user);
-    const av = $("dock-avatar");
-    av.textContent = initials(dn);
-    av.style.background = state.user.avatar_color || "#5865F2";
-    $("dock-status-badge").innerHTML = statusSvg(state.user.status);
+    const slot = $("dock-avatar-slot");
+    if (slot) {
+      slot.outerHTML = renderAvatarHtml(state.user, "size-32", {
+        status: state.user.status,
+        cutout: "cutout-dock",
+        serverContext: false,
+      }).replace(`<div class="avatar-wrap size-32">`, `<div id="dock-avatar-slot" class="avatar-wrap size-32">`);
+    }
     $("dock-username").textContent = dn;
-    $("dock-subtext").textContent = state.user.custom_status || handleOf(state.user);
+    const cs = [state.user.custom_status_emoji, state.user.custom_status].filter(Boolean).join(" ").trim();
+    $("dock-subtext").textContent = cs || handleOf(state.user);
   }
 
   function updateServerDropdownBadges() {
     const srv = getServerById(state.activeServerId);
     const staff = canManageServer(srv);
     $("dd-server-settings").classList.toggle("hidden", !staff);
+    $("dd-server-branding").classList.toggle("hidden", !staff);
     $("dd-create-channel").classList.toggle("hidden", !staff);
     const count = staff ? ((srv?.pending_requests_count || 0) + (srv?.pending_call_requests_count || 0)) : 0;
     const badge = $("dd-pending-badge");
@@ -1145,6 +1633,8 @@
     const scroller = $("sidebar-scroller");
     const headerTitle = $("sidebar-title");
     const chevron = $("sidebar-chevron");
+    const bannerWrap = $("sidebar-banner-header");
+    const bannerBg = $("sidebar-banner-bg");
 
     if (state.activeServerId !== null) {
       const srv = getServerById(state.activeServerId);
@@ -1152,6 +1642,15 @@
       chevron.classList.remove("hidden");
       $("dd-leave-label").textContent = srv && Number(srv.owner_id) === Number(state.user?.id) ? "Delete Server" : "Leave Server";
       updateServerDropdownBadges();
+
+      const hasBanner = Boolean(srv && (isSafeMediaUrl(srv.banner_url) || isSafeCssGradient(srv.banner_gradient)));
+      bannerWrap.classList.toggle("has-banner", hasBanner);
+      if (hasBanner) {
+        applyBannerStyle(bannerBg, srv);
+      } else {
+        bannerBg.style.backgroundImage = "";
+        bannerBg.style.backgroundColor = "";
+      }
 
       const chs = state.channels.filter((c) => Number(c.server_id) === Number(state.activeServerId));
       const grouped = new Map();
@@ -1194,14 +1693,13 @@
             if (peers.length > 0) {
               html += `<div class="voice-occupants">`;
               for (const p of peers) {
-                const pName = displayNameOf(p);
+                const fullP = getUserById(p.id) || p;
+                const pName = fullP.nickname || displayNameOf(fullP);
                 const isSelf = Number(p.id) === Number(state.user?.id);
                 const speaking = isSelf ? state.rtc.localSpeaking : Boolean(state.rtc.peers[p.id]?.speaking);
                 html += `
                   <div class="voice-occupant">
-                    <div class="avatar-wrap size-24">
-                      <div class="avatar-circle ${speaking ? "voice-speaking-ring" : ""}" style="background:${escapeAttr(p.avatar_color || "#5865F2")}">${escapeHtml(initials(pName))}</div>
-                    </div>
+                    ${renderAvatarHtml(fullP, "size-24", { noDecoration: true }).replace("avatar-circle", `avatar-circle ${speaking ? "voice-speaking-ring" : ""}`)}
                     <span>${escapeHtml(pName)}</span>
                   </div>
                 `;
@@ -1217,6 +1715,8 @@
       headerTitle.textContent = "Localcord";
       chevron.classList.add("hidden");
       $("server-dropdown").classList.add("hidden");
+      bannerWrap.classList.remove("has-banner");
+      bannerBg.style.backgroundImage = "";
 
       const pendingIn = state.friends.filter((f) => f.rel_status === "pending_in").length;
       let html = `
@@ -1242,15 +1742,13 @@
           const unread = state.unread[String(dm.id)] || 0;
           const dn = displayNameOf(dm);
           const inCall = (state.rtc.rooms[String(dm.id)] || []).length > 0;
+          const dmStatus = [dm.peer_custom_status_emoji, dm.peer_custom_status].filter(Boolean).join(" ").trim();
           html += `
             <div class="dm-row ${active ? "active" : ""}" data-dm-id="${dm.id}">
-              <div class="avatar-wrap size-32">
-                <div class="avatar-circle" style="background:${escapeAttr(dm.peer_avatar_color || "#5865F2")}">${escapeHtml(initials(dn))}</div>
-                <span class="status-svg-badge cutout-sidebar">${statusSvg(dm.peer_status)}</span>
-              </div>
+              ${renderAvatarHtml(dm, "size-32", { status: dm.peer_status, cutout: "cutout-sidebar", serverContext: false })}
               <div class="dm-row-meta">
                 <div class="dm-row-name">${escapeHtml(dn)}</div>
-                <div class="dm-row-status">${inCall ? "In P2P Call" : escapeHtml(dm.peer_custom_status || statusLabel(dm.peer_status))}</div>
+                <div class="dm-row-status">${inCall ? "In P2P Call" : escapeHtml(dmStatus || statusLabel(dm.peer_status))}</div>
               </div>
               ${unread > 0 ? `<span class="channel-unread-num">${unread}</span>` : ""}
             </div>
@@ -1459,7 +1957,11 @@
       const isMine = state.user && Number(msg.user_id) === Number(state.user.id);
       const canDelete = isMine || staffCanModerate;
       const mentioned = state.user && msg.content && msg.content.toLowerCase().includes(`@${state.user.username.toLowerCase()}`);
-      const authorName = displayNameOf(msg);
+      const authorObj = getUserById(msg.user_id);
+      const authorName =
+        (state.activeServerId !== null && (msg.server_nickname || authorObj?.nickname)) ||
+        displayNameOf(authorObj || msg);
+      const roleStyle = state.activeServerId !== null ? getMemberRoleStyle(msg, state.activeServerId) : null;
 
       let rowClass = "msg-row";
       if (!grouped) rowClass += " has-header";
@@ -1497,12 +1999,10 @@
       if (!grouped) {
         html += `
           <div class="msg-gutter-avatar" data-user-popout="${msg.user_id}">
-            <div class="avatar-wrap size-40">
-              <div class="avatar-circle" style="background:${escapeAttr(msg.avatar_color || "#5865F2")}">${escapeHtml(initials(authorName))}</div>
-            </div>
+            ${renderAvatarHtml(msg, "size-40", { label: authorName, serverContext: state.activeServerId !== null })}
           </div>
           <div class="msg-header">
-            <span class="msg-author" data-user-popout="${msg.user_id}">${escapeHtml(authorName)}</span>
+            <span class="msg-author" data-user-popout="${msg.user_id}">${renderStyledRoleName(authorName, roleStyle, { showIcon: true, iconSize: 14 })}</span>
             <span class="msg-time">${escapeHtml(formatTime(msg.created_at))}</span>
             ${msg.pinned ? `<span class="msg-pin-flag"><svg width="11" height="11"><use href="#icon-pin"/></svg>Pinned</span>` : ""}
           </div>

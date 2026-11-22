@@ -5,13 +5,41 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const mainDir = path.resolve(__dirname, 'Main');
   return {
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      {
+        name: 'serve-main-hidden-assets',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            const urlPath = (req.url || '/').split('?')[0];
+            const assetMap: Record<string, { file: string; type: string }> = {
+              '/': { file: '.index.html', type: 'text/html; charset=utf-8' },
+              '/index.html': { file: '.index.html', type: 'text/html; charset=utf-8' },
+              '/.index.html': { file: '.index.html', type: 'text/html; charset=utf-8' },
+              '/style.css': { file: '.style.css', type: 'text/css; charset=utf-8' },
+              '/.style.css': { file: '.style.css', type: 'text/css; charset=utf-8' },
+              '/app.js': { file: '.app.js', type: 'application/javascript; charset=utf-8' },
+              '/.app.js': { file: '.app.js', type: 'application/javascript; charset=utf-8' },
+            };
+            const hit = assetMap[urlPath];
+            if (!hit) {
+              return next();
+            }
+            const fullPath = path.join(mainDir, hit.file);
+            if (!fs.existsSync(fullPath)) {
+              return next();
+            }
+            res.statusCode = 200;
+            res.setHeader('Content-Type', hit.type);
+            res.setHeader('Cache-Control', 'no-cache');
+            res.end(fs.readFileSync(fullPath));
+          });
+        },
+      },
+      // Copies src/assets and Main hidden assets into dist/ so production builds resolve cleanly.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -25,16 +53,29 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
-          for (const staticFile of ['style.css', 'app.js']) {
-            const srcFile = path.resolve(__dirname, staticFile);
-            const destFile = path.resolve(distDir, staticFile);
+          const mainIndex = path.join(mainDir, '.index.html');
+          if (fs.existsSync(distDir) && fs.existsSync(mainIndex)) {
+            fs.copyFileSync(mainIndex, path.join(distDir, 'index.html'));
+            fs.copyFileSync(mainIndex, path.join(distDir, '.index.html'));
+          }
+          for (const [hiddenName, publicName] of [
+            ['.style.css', 'style.css'],
+            ['.app.js', 'app.js'],
+          ]) {
+            const srcFile = path.join(mainDir, hiddenName);
             if (fs.existsSync(distDir) && fs.existsSync(srcFile)) {
-              fs.copyFileSync(srcFile, destFile);
+              fs.copyFileSync(srcFile, path.join(distDir, hiddenName));
+              fs.copyFileSync(srcFile, path.join(distDir, publicName));
             }
           }
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        input: path.join(mainDir, '.index.html'),
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

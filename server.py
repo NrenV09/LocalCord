@@ -36,29 +36,82 @@ from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, unquote, urlparse
 
 PORT = 8080
-BASE_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
-if not BASE_DIR:
-    BASE_DIR = os.getcwd()
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+if not _SCRIPT_DIR:
+    _SCRIPT_DIR = os.getcwd()
 
-# All server-created files and folders start with '.' so iPadOS Files app hides them by default
-DB_PATH = os.path.join(BASE_DIR, ".localcord.db")
-KEY_PATH = os.path.join(BASE_DIR, ".localcord_master.key")
-ATTACH_DIR = os.path.join(BASE_DIR, ".channel_attachments")
-CERT_PATH = os.path.join(BASE_DIR, ".localcord_cert.pem")
-TLS_KEY_PATH = os.path.join(BASE_DIR, ".localcord_key.pem")
+# BASE_DIR is the folder in which the Main folder is placed.
+# If server.py itself is placed inside Main/, treat its parent as BASE_DIR.
+if os.path.basename(_SCRIPT_DIR) == "Main":
+    MAIN_DIR = _SCRIPT_DIR
+    BASE_DIR = os.path.dirname(_SCRIPT_DIR)
+else:
+    BASE_DIR = _SCRIPT_DIR
+    MAIN_DIR = os.path.join(BASE_DIR, "Main")
+
+os.makedirs(MAIN_DIR, exist_ok=True)
+
+# All top-level files and folders inside Main/ start with '.' so iPadOS Files app hides them.
+# Files placed INSIDE .dot folders do NOT start with a dot.
+DB_PATH = os.path.join(MAIN_DIR, ".localcord.db")
+KEY_PATH = os.path.join(MAIN_DIR, ".localcord_master.key")
+ATTACH_DIR = os.path.join(MAIN_DIR, ".channel_attachments")
+UPLOADS_DIR = os.path.join(MAIN_DIR, ".uploads")
+CERT_PATH = os.path.join(MAIN_DIR, ".localcord_cert.pem")
+TLS_KEY_PATH = os.path.join(MAIN_DIR, ".localcord_key.pem")
+
+UPLOAD_SUBDIRS = {
+    "avatars": os.path.join(UPLOADS_DIR, ".avatars"),
+    "banners": os.path.join(UPLOADS_DIR, ".banners"),
+    "gifs": os.path.join(UPLOADS_DIR, ".gifs"),
+    "emojis": os.path.join(UPLOADS_DIR, ".emojis"),
+    "stickers": os.path.join(UPLOADS_DIR, ".stickers"),
+    "soundboard": os.path.join(UPLOADS_DIR, ".soundboard"),
+    "servers": os.path.join(UPLOADS_DIR, ".servers"),
+}
+
+VALID_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+VALID_GIF_EXTS = {".gif", ".webp"}
+VALID_AUDIO_EXTS = {".mp3", ".wav", ".ogg", ".m4a"}
+VALID_DECORATIONS = {"", "neon_pulse", "glitch_ring", "sakura_sparkle", "cyber_grid", "gold_halo", "flame", "aurora", "pixel_crown"}
+VALID_PROFILE_EFFECTS = {"", "sparkles", "scanlines", "rain", "embers", "aurora_glow", "petals"}
+VALID_BADGES = {"admin", "dev", "early_supporter", "lan_pioneer", "booster", "bug_hunter", "verified_host"}
+VALID_NAME_STYLES = {"solid", "gradient", "glow", "neon"}
+DEFAULT_ROLE_STYLES = {
+    "admin": {"label": "Admin", "color": "#F0B232", "icon": "crown", "name_style": "gradient"},
+    "mod": {"label": "Moderator", "color": "#23A55A", "icon": "shield", "name_style": "glow"},
+    "member": {"label": "Member", "color": "#DBDEE1", "icon": "", "name_style": "solid"},
+}
 
 
 def _migrate_to_hidden_storage():
-    """Silently migrates legacy non-dot Localcord data files/folders to hidden dot-prefixed paths."""
+    """Silently migrates legacy root or non-dot Localcord data files/folders into Main/ with leading dots."""
     pairs = [
+        (os.path.join(BASE_DIR, ".localcord.db"), DB_PATH),
+        (os.path.join(BASE_DIR, ".localcord.db-wal"), DB_PATH + "-wal"),
+        (os.path.join(BASE_DIR, ".localcord.db-shm"), DB_PATH + "-shm"),
         (os.path.join(BASE_DIR, "localcord.db"), DB_PATH),
         (os.path.join(BASE_DIR, "localcord.db-wal"), DB_PATH + "-wal"),
         (os.path.join(BASE_DIR, "localcord.db-shm"), DB_PATH + "-shm"),
+        (os.path.join(MAIN_DIR, "localcord.db"), DB_PATH),
+        (os.path.join(MAIN_DIR, "localcord.db-wal"), DB_PATH + "-wal"),
+        (os.path.join(MAIN_DIR, "localcord.db-shm"), DB_PATH + "-shm"),
+        (os.path.join(BASE_DIR, ".localcord_master.key"), KEY_PATH),
+        (os.path.join(BASE_DIR, ".channel_attachments"), ATTACH_DIR),
         (os.path.join(BASE_DIR, "channel_attachments"), ATTACH_DIR),
+        (os.path.join(MAIN_DIR, "channel_attachments"), ATTACH_DIR),
+        (os.path.join(BASE_DIR, "uploads"), UPLOADS_DIR),
+        (os.path.join(MAIN_DIR, "uploads"), UPLOADS_DIR),
+        (os.path.join(BASE_DIR, ".localcord_cert.pem"), CERT_PATH),
         (os.path.join(BASE_DIR, "localcord_cert.pem"), CERT_PATH),
+        (os.path.join(MAIN_DIR, "localcord_cert.pem"), CERT_PATH),
+        (os.path.join(BASE_DIR, ".localcord_key.pem"), TLS_KEY_PATH),
         (os.path.join(BASE_DIR, "localcord_key.pem"), TLS_KEY_PATH),
+        (os.path.join(MAIN_DIR, "localcord_key.pem"), TLS_KEY_PATH),
     ]
     for old_path, new_path in pairs:
+        if os.path.abspath(old_path) == os.path.abspath(new_path):
+            continue
         if os.path.exists(old_path) and not os.path.exists(new_path):
             try:
                 os.replace(old_path, new_path)
@@ -69,9 +122,18 @@ def _migrate_to_hidden_storage():
                     pass
 
 
+def _ensure_upload_dirs():
+    os.makedirs(ATTACH_DIR, exist_ok=True)
+    os.makedirs(UPLOADS_DIR, exist_ok=True)
+    for sub_path in UPLOAD_SUBDIRS.values():
+        os.makedirs(sub_path, exist_ok=True)
+
+
 _migrate_to_hidden_storage()
-os.makedirs(ATTACH_DIR, exist_ok=True)
+_ensure_upload_dirs()
 ATTACH_REAL = os.path.realpath(ATTACH_DIR)
+UPLOADS_REAL = os.path.realpath(UPLOADS_DIR)
+MAIN_REAL = os.path.realpath(MAIN_DIR)
 BASE_REAL = os.path.realpath(BASE_DIR)
 
 # Unlimited file upload size — streamed in small fixed chunks to keep iPad RAM low
@@ -266,6 +328,76 @@ def normalize_username(raw: str) -> str:
     return re.sub(r"[^a-z0-9._-]", "", (raw or "").strip().lower())
 
 
+def detect_media_format(raw: bytes, ext_hint: str = ""):
+    """Validates binary magic headers for offline image/GIF/audio uploads (blocks SVG/HTML/JS)."""
+    ext = (ext_hint or "").lower().strip()
+    if len(raw) < 12:
+        return None, None, False
+    # PNG
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png", "image/png", False
+    # JPEG
+    if raw[:3] == b"\xff\xd8\xff":
+        return ".jpg", "image/jpeg", False
+    # GIF87a / GIF89a
+    if raw[:6] in (b"GIF87a", b"GIF89a"):
+        return ".gif", "image/gif", True
+    # WebP (RIFF....WEBP)
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        is_anim = b"ANIM" in raw[:4096] or b"ANMF" in raw[:4096]
+        return ".webp", "image/webp", is_anim
+    # WAV (RIFF....WAVE)
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":
+        return ".wav", "audio/wav", False
+    # OGG
+    if raw[:4] == b"OggS":
+        return ".ogg", "audio/ogg", False
+    # MP3 (ID3 tag or MPEG frame sync)
+    if raw[:3] == b"ID3" or (raw[0] == 0xFF and (raw[1] & 0xE0) == 0xE0):
+        return ".mp3", "audio/mpeg", False
+    # M4A / MP4 audio
+    if raw[4:8] == b"ftyp" and ext in (".m4a", ".mp4", ".aac"):
+        return ".m4a", "audio/mp4", False
+    return None, None, False
+
+
+def sanitize_shortcode(raw: str) -> str:
+    code = re.sub(r"[^a-zA-Z0-9_]", "_", (raw or "").strip().lower())
+    code = re.sub(r"_+", "_", code).strip("_")
+    return code[:32]
+
+
+def sanitize_css_gradient(raw: str) -> str:
+    val = (raw or "").strip()[:220]
+    if not val:
+        return ""
+    # Strict allowlist: linear-gradient(...) or radial-gradient(...) with hex/rgb/hsl/deg/% only
+    if re.match(r"^(linear|radial)-gradient\([0-9a-zA-Z#%,.\s()-]+\)$", val):
+        if not re.search(r"(url|expression|javascript|;|import)", val, re.I):
+            return val
+    return ""
+
+
+def _safe_remove_upload_url(url_path: str):
+    """Deletes an old file under /uploads/<category>/<filename> safely within UPLOADS_DIR."""
+    if not url_path or not url_path.startswith("/uploads/"):
+        return
+    parts = url_path.strip("/").split("/")
+    if len(parts) != 3:
+        return
+    _, cat, fname = parts
+    sub = UPLOAD_SUBDIRS.get(cat)
+    if not sub:
+        return
+    sub_real = os.path.realpath(sub)
+    target = os.path.realpath(os.path.join(sub, fname))
+    if target.startswith(sub_real + os.sep) and os.path.isfile(target):
+        try:
+            os.remove(target)
+        except OSError:
+            pass
+
+
 # ---------------------------------------------------------------------------
 # SQLite Database Initialization (WAL Mode + Schema Migration)
 # ---------------------------------------------------------------------------
@@ -307,7 +439,20 @@ def init_db():
         )""")
         _ensure_column(c, "users", "display_name", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(c, "users", "banner_color", "TEXT DEFAULT '#5865F2'")
+        _ensure_column(c, "users", "avatar_url", "TEXT DEFAULT ''")
+        _ensure_column(c, "users", "banner_url", "TEXT DEFAULT ''")
+        _ensure_column(c, "users", "banner_gradient", "TEXT DEFAULT ''")
+        _ensure_column(c, "users", "avatar_decoration", "TEXT DEFAULT ''")
+        _ensure_column(c, "users", "pronouns", "TEXT DEFAULT ''")
+        _ensure_column(c, "users", "custom_status_emoji", "TEXT DEFAULT ''")
+        _ensure_column(c, "users", "profile_theme_primary", "TEXT DEFAULT ''")
+        _ensure_column(c, "users", "profile_theme_accent", "TEXT DEFAULT ''")
+        _ensure_column(c, "users", "profile_effect", "TEXT DEFAULT ''")
+        _ensure_column(c, "users", "badges", "TEXT DEFAULT '[\"early_supporter\"]'")
+        _ensure_column(c, "users", "preferences", "TEXT DEFAULT '{}'")
         c.execute("UPDATE users SET display_name = username WHERE display_name = '' OR display_name IS NULL")
+        c.execute("UPDATE users SET badges = '[\"early_supporter\"]' WHERE badges IS NULL OR badges = ''")
+        c.execute("UPDATE users SET preferences = '{}' WHERE preferences IS NULL OR preferences = ''")
 
         c.execute("""
         CREATE TABLE IF NOT EXISTS sessions (
@@ -346,6 +491,9 @@ def init_db():
         _ensure_column(c, "servers", "banner_color", "TEXT DEFAULT '#5865F2'")
         _ensure_column(c, "servers", "require_approval", "INTEGER DEFAULT 1")
         _ensure_column(c, "servers", "require_call_permission", "INTEGER DEFAULT 1")
+        _ensure_column(c, "servers", "icon_url", "TEXT DEFAULT ''")
+        _ensure_column(c, "servers", "banner_url", "TEXT DEFAULT ''")
+        _ensure_column(c, "servers", "banner_gradient", "TEXT DEFAULT ''")
 
         c.execute("""
         CREATE TABLE IF NOT EXISTS server_members (
@@ -360,6 +508,8 @@ def init_db():
         )""")
         _ensure_column(c, "server_members", "role", "TEXT NOT NULL DEFAULT 'member'")
         _ensure_column(c, "server_members", "can_call", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(c, "server_members", "nickname", "TEXT DEFAULT ''")
+        _ensure_column(c, "server_members", "server_avatar_url", "TEXT DEFAULT ''")
         c.execute("""
             UPDATE server_members SET role = 'admin', can_call = 1
             WHERE EXISTS (
@@ -448,6 +598,8 @@ def init_db():
             FOREIGN KEY(attachment_file_id) REFERENCES files(id) ON DELETE SET NULL
         )""")
         _ensure_column(c, "messages", "attachment_file_id", "INTEGER")
+        _ensure_column(c, "messages", "sticker_id", "INTEGER")
+        _ensure_column(c, "messages", "gif_url", "TEXT DEFAULT ''")
 
         c.execute("""
         CREATE TABLE IF NOT EXISTS reactions (
@@ -479,6 +631,93 @@ def init_db():
             PRIMARY KEY (user_id, channel_id),
             FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
             FOREIGN KEY(channel_id) REFERENCES channels(id) ON DELETE CASCADE
+        )""")
+
+        # Phase 1 Cosmetic, Profile, Media & Branding Tables
+        c.execute("""
+        CREATE TABLE IF NOT EXISTS user_notes (
+            author_id INTEGER NOT NULL,
+            target_user_id INTEGER NOT NULL,
+            note TEXT DEFAULT '',
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (author_id, target_user_id),
+            FOREIGN KEY(author_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY(target_user_id) REFERENCES users(id) ON DELETE CASCADE
+        )""")
+
+        c.execute("""
+        CREATE TABLE IF NOT EXISTS server_role_styles (
+            server_id INTEGER NOT NULL,
+            role_key TEXT NOT NULL,
+            label TEXT NOT NULL DEFAULT '',
+            color TEXT DEFAULT '',
+            icon TEXT DEFAULT '',
+            name_style TEXT DEFAULT 'solid',
+            PRIMARY KEY (server_id, role_key),
+            FOREIGN KEY(server_id) REFERENCES servers(id) ON DELETE CASCADE
+        )""")
+
+        c.execute("""
+        CREATE TABLE IF NOT EXISTS server_emojis (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            server_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            filepath TEXT NOT NULL,
+            animated INTEGER DEFAULT 0,
+            uploader_id INTEGER,
+            created_at REAL NOT NULL,
+            UNIQUE(server_id, name),
+            FOREIGN KEY(server_id) REFERENCES servers(id) ON DELETE CASCADE,
+            FOREIGN KEY(uploader_id) REFERENCES users(id) ON DELETE SET NULL
+        )""")
+
+        c.execute("""
+        CREATE TABLE IF NOT EXISTS server_stickers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            server_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            description TEXT DEFAULT '',
+            filepath TEXT NOT NULL,
+            animated INTEGER DEFAULT 0,
+            uploader_id INTEGER,
+            created_at REAL NOT NULL,
+            FOREIGN KEY(server_id) REFERENCES servers(id) ON DELETE CASCADE,
+            FOREIGN KEY(uploader_id) REFERENCES users(id) ON DELETE SET NULL
+        )""")
+
+        c.execute("""
+        CREATE TABLE IF NOT EXISTS gif_vault (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            tags TEXT DEFAULT '',
+            filepath TEXT NOT NULL,
+            uploader_id INTEGER,
+            created_at REAL NOT NULL,
+            FOREIGN KEY(uploader_id) REFERENCES users(id) ON DELETE SET NULL
+        )""")
+
+        c.execute("""
+        CREATE TABLE IF NOT EXISTS gif_favorites (
+            user_id INTEGER NOT NULL,
+            gif_id INTEGER NOT NULL,
+            created_at REAL NOT NULL,
+            PRIMARY KEY (user_id, gif_id),
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY(gif_id) REFERENCES gif_vault(id) ON DELETE CASCADE
+        )""")
+
+        c.execute("""
+        CREATE TABLE IF NOT EXISTS server_soundboard (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            server_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            emoji TEXT DEFAULT '',
+            filepath TEXT NOT NULL,
+            duration_ms INTEGER DEFAULT 0,
+            uploader_id INTEGER,
+            created_at REAL NOT NULL,
+            FOREIGN KEY(server_id) REFERENCES servers(id) ON DELETE CASCADE,
+            FOREIGN KEY(uploader_id) REFERENCES users(id) ON DELETE SET NULL
         )""")
 
         conn.commit()
@@ -557,7 +796,48 @@ def public_user_dict(row) -> dict:
     d.pop("salt", None)
     if not d.get("display_name"):
         d["display_name"] = d.get("username", "User")
+    # Parse JSON cosmetic fields cleanly for frontend consumption
+    raw_badges = d.get("badges")
+    if isinstance(raw_badges, str):
+        try:
+            parsed_badges = json.loads(raw_badges)
+            d["badges"] = parsed_badges if isinstance(parsed_badges, list) else []
+        except Exception:
+            d["badges"] = []
+    elif raw_badges is None:
+        d["badges"] = []
+    raw_prefs = d.get("preferences")
+    if isinstance(raw_prefs, str):
+        try:
+            parsed_prefs = json.loads(raw_prefs)
+            d["preferences"] = parsed_prefs if isinstance(parsed_prefs, dict) else {}
+        except Exception:
+            d["preferences"] = {}
+    elif raw_prefs is None:
+        d["preferences"] = {}
+    for k in (
+        "avatar_url", "banner_url", "banner_gradient", "avatar_decoration",
+        "pronouns", "custom_status_emoji", "profile_theme_primary",
+        "profile_theme_accent", "profile_effect",
+    ):
+        if d.get(k) is None:
+            d[k] = ""
     return d
+
+
+def get_server_role_styles_map(conn, server_id: int) -> dict:
+    styles = {k: dict(v) for k, v in DEFAULT_ROLE_STYLES.items()}
+    c = conn.cursor()
+    c.execute("SELECT role_key, label, color, icon, name_style FROM server_role_styles WHERE server_id = ?", (server_id,))
+    for r in c.fetchall():
+        rk = r["role_key"]
+        styles[rk] = {
+            "label": r["label"] or styles.get(rk, {}).get("label", rk.title()),
+            "color": r["color"] or styles.get(rk, {}).get("color", "#DBDEE1"),
+            "icon": r["icon"] or "",
+            "name_style": r["name_style"] if r["name_style"] in VALID_NAME_STYLES else "solid",
+        }
+    return styles
 
 
 def get_channel_participants(conn, channel_id: int):
@@ -637,33 +917,51 @@ def wipe_all_server_data():
     with RTC_LOCK:
         RTC_ROOMS.clear()
     with DB_WRITE_LOCK:
-        # Delete all encrypted channel attachments
-        if os.path.isdir(ATTACH_DIR):
-            attach_root = os.path.realpath(ATTACH_DIR)
-            for entry in os.listdir(ATTACH_DIR):
-                full = os.path.realpath(os.path.join(ATTACH_DIR, entry))
-                if full.startswith(attach_root + os.sep):
-                    try:
-                        if os.path.isdir(full):
-                            shutil.rmtree(full, ignore_errors=True)
-                        else:
-                            os.remove(full)
-                    except OSError:
-                        pass
-        os.makedirs(ATTACH_DIR, exist_ok=True)
+        # Delete all encrypted channel attachments & cosmetic uploads
+        for clean_dir in (ATTACH_DIR, UPLOADS_DIR):
+            if os.path.isdir(clean_dir):
+                clean_root = os.path.realpath(clean_dir)
+                for entry in os.listdir(clean_dir):
+                    full = os.path.realpath(os.path.join(clean_dir, entry))
+                    if full.startswith(clean_root + os.sep):
+                        try:
+                            if os.path.isdir(full):
+                                shutil.rmtree(full, ignore_errors=True)
+                            else:
+                                os.remove(full)
+                        except OSError:
+                            pass
+        _ensure_upload_dirs()
 
-        # Delete SQLite DB (+ WAL/SHM), master encryption key, TLS files, and any legacy non-dot files
-        legacy_attach = os.path.join(BASE_DIR, "channel_attachments")
-        if os.path.isdir(legacy_attach):
-            shutil.rmtree(legacy_attach, ignore_errors=True)
+        # Delete SQLite DB (+ WAL/SHM), master encryption key, TLS files, and any legacy leftovers
+        for legacy_dir in (
+            os.path.join(BASE_DIR, "channel_attachments"),
+            os.path.join(BASE_DIR, ".channel_attachments"),
+            os.path.join(MAIN_DIR, "channel_attachments"),
+            os.path.join(BASE_DIR, "uploads"),
+            os.path.join(MAIN_DIR, "uploads"),
+        ):
+            if os.path.abspath(legacy_dir) != os.path.abspath(ATTACH_DIR) and os.path.abspath(legacy_dir) != os.path.abspath(UPLOADS_DIR) and os.path.isdir(legacy_dir):
+                shutil.rmtree(legacy_dir, ignore_errors=True)
         for fpath in (
             DB_PATH, DB_PATH + "-wal", DB_PATH + "-shm",
             KEY_PATH, CERT_PATH, TLS_KEY_PATH,
+            os.path.join(MAIN_DIR, "localcord.db"),
+            os.path.join(MAIN_DIR, "localcord.db-wal"),
+            os.path.join(MAIN_DIR, "localcord.db-shm"),
+            os.path.join(MAIN_DIR, "localcord_cert.pem"),
+            os.path.join(MAIN_DIR, "localcord_key.pem"),
             os.path.join(BASE_DIR, "localcord.db"),
             os.path.join(BASE_DIR, "localcord.db-wal"),
             os.path.join(BASE_DIR, "localcord.db-shm"),
+            os.path.join(BASE_DIR, ".localcord.db"),
+            os.path.join(BASE_DIR, ".localcord.db-wal"),
+            os.path.join(BASE_DIR, ".localcord.db-shm"),
+            os.path.join(BASE_DIR, ".localcord_master.key"),
             os.path.join(BASE_DIR, "localcord_cert.pem"),
             os.path.join(BASE_DIR, "localcord_key.pem"),
+            os.path.join(BASE_DIR, ".localcord_cert.pem"),
+            os.path.join(BASE_DIR, ".localcord_key.pem"),
         ):
             try:
                 if os.path.exists(fpath):
@@ -710,17 +1008,28 @@ def hydrate_messages(conn, rows, channel_id: int):
     msg_ids = []
     reply_ids = set()
     file_ids = set()
+    sticker_ids = set()
+    user_ids = set()
 
     for row in rows:
         m = dict(row)
         m["content"] = decrypt_message(f"ch:{channel_id}", m["content"])
         if not m.get("display_name"):
             m["display_name"] = m.get("username", "User")
+        raw_badges = m.get("badges")
+        if isinstance(raw_badges, str):
+            try:
+                m["badges"] = json.loads(raw_badges)
+            except Exception:
+                m["badges"] = []
         msg_ids.append(m["id"])
+        user_ids.add(m["user_id"])
         if m.get("reply_to_id"):
             reply_ids.add(m["reply_to_id"])
         if m.get("attachment_file_id"):
             file_ids.add(m["attachment_file_id"])
+        if m.get("sticker_id"):
+            sticker_ids.add(m["sticker_id"])
         messages.append(m)
 
     c = conn.cursor()
@@ -728,6 +1037,33 @@ def hydrate_messages(conn, rows, channel_id: int):
     polls = {}
     replies = {}
     attachments = {}
+    stickers = {}
+    server_member_meta = {}
+    role_styles = {}
+
+    # Look up server_id for per-server nickname, server avatar, role & role styling
+    c.execute("SELECT server_id FROM channels WHERE id = ?", (channel_id,))
+    ch_row = c.fetchone()
+    srv_id = ch_row["server_id"] if ch_row else None
+    if srv_id and user_ids:
+        role_styles = get_server_role_styles_map(conn, srv_id)
+        c.execute("SELECT owner_id FROM servers WHERE id = ?", (srv_id,))
+        srow = c.fetchone()
+        owner_id = srow["owner_id"] if srow else None
+        ph_u = ",".join("?" * len(user_ids))
+        c.execute(f"""
+            SELECT user_id, role, nickname, server_avatar_url
+            FROM server_members
+            WHERE server_id = ? AND user_id IN ({ph_u})
+        """, [srv_id] + list(user_ids))
+        for sm in c.fetchall():
+            eff_role = "admin" if sm["user_id"] == owner_id else (sm["role"] or "member")
+            server_member_meta[sm["user_id"]] = {
+                "role": eff_role,
+                "nickname": sm["nickname"] or "",
+                "server_avatar_url": sm["server_avatar_url"] or "",
+                "role_style": role_styles.get(eff_role, DEFAULT_ROLE_STYLES["member"]),
+            }
 
     if msg_ids:
         ph = ",".join("?" * len(msg_ids))
@@ -749,7 +1085,7 @@ def hydrate_messages(conn, rows, channel_id: int):
     if reply_ids:
         ph = ",".join("?" * len(reply_ids))
         c.execute(f"""
-            SELECT m.id, m.content, m.user_id, u.display_name, u.username, u.avatar_color
+            SELECT m.id, m.content, m.user_id, u.display_name, u.username, u.avatar_color, u.avatar_url
             FROM messages m
             JOIN users u ON m.user_id = u.id
             WHERE m.id IN ({ph})
@@ -760,6 +1096,7 @@ def hydrate_messages(conn, rows, channel_id: int):
                 "display_name": r["display_name"] or r["username"],
                 "username": r["username"],
                 "avatar_color": r["avatar_color"],
+                "avatar_url": r["avatar_url"] or "",
                 "content": decrypt_message(f"ch:{channel_id}", r["content"])[:140],
             }
 
@@ -778,11 +1115,37 @@ def hydrate_messages(conn, rows, channel_id: int):
                 "download_url": f"/api/files/{f['id']}?download=1",
             }
 
+    if sticker_ids:
+        ph = ",".join("?" * len(sticker_ids))
+        c.execute(f"SELECT id, server_id, name, description, filepath, animated FROM server_stickers WHERE id IN ({ph})", list(sticker_ids))
+        for st in c.fetchall():
+            stickers[st["id"]] = {
+                "id": st["id"],
+                "server_id": st["server_id"],
+                "name": st["name"],
+                "description": st["description"],
+                "url": f"/uploads/stickers/{st['filepath']}",
+                "animated": bool(st["animated"]),
+            }
+
     for m in messages:
         m["reactions"] = reactions.get(m["id"], [])
         m["poll"] = polls.get(m["id"])
         m["reply_preview"] = replies.get(m["reply_to_id"]) if m.get("reply_to_id") else None
         m["attachment"] = attachments.get(m["attachment_file_id"]) if m.get("attachment_file_id") else None
+        m["sticker"] = stickers.get(m["sticker_id"]) if m.get("sticker_id") else None
+        m["gif_url"] = m.get("gif_url") or ""
+        sm = server_member_meta.get(m["user_id"])
+        if sm:
+            m["author_role"] = sm["role"]
+            m["author_nickname"] = sm["nickname"]
+            m["author_server_avatar_url"] = sm["server_avatar_url"]
+            m["author_role_style"] = sm["role_style"]
+        else:
+            m["author_role"] = "member"
+            m["author_nickname"] = ""
+            m["author_server_avatar_url"] = ""
+            m["author_role_style"] = None
 
     return messages
 
@@ -874,11 +1237,11 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         path = parsed.path
         query = parse_qs(parsed.query)
 
-        if path in ("/", "/index.html"):
+        if path in ("/", "/index.html", "/.index.html"):
             return self.serve_static("index.html", "text/html; charset=utf-8")
-        if path == "/style.css":
+        if path in ("/style.css", "/.style.css"):
             return self.serve_static("style.css", "text/css; charset=utf-8")
-        if path == "/app.js":
+        if path in ("/app.js", "/.app.js"):
             return self.serve_static("app.js", "application/javascript; charset=utf-8")
 
         if path == "/api/me":
@@ -930,8 +1293,26 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         if not user:
             return self.send_text_error(401, "Unauthorized")
 
+        if path.startswith("/uploads/"):
+            return self._serve_uploaded_media(user, path, query)
+
         if path == "/api/bootstrap":
             return self._handle_bootstrap(user)
+
+        if path.startswith("/api/users/") and path.endswith("/profile"):
+            parts = path.split("/")
+            try:
+                target_uid = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid user ID")
+            srv_param = query.get("server_id", [""])[0]
+            srv_id = int(srv_param) if srv_param.isdigit() else None
+            return self._handle_get_user_profile(user, target_uid, srv_id)
+
+        if path == "/api/gifs":
+            q_str = (query.get("q", [""])[0] or "").strip().lower()
+            fav_only = query.get("favorites", ["0"])[0] == "1"
+            return self._handle_list_gifs(user, q_str, fav_only)
 
         # List ALL created servers on Discover LAN Servers
         if path == "/api/servers/discover":
@@ -968,9 +1349,13 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 c.execute("SELECT owner_id FROM servers WHERE id = ?", (server_id,))
                 srow = c.fetchone()
                 owner_id = srow["owner_id"] if srow else None
+                role_styles = get_server_role_styles_map(conn, server_id)
                 c.execute("""
                     SELECT u.id, u.display_name, u.username, u.discriminator, u.avatar_color, u.banner_color,
-                           u.status, u.custom_status, u.bio, u.created_at, sm.role, sm.can_call, sm.joined_at
+                           u.avatar_url, u.banner_url, u.banner_gradient, u.avatar_decoration, u.pronouns,
+                           u.custom_status_emoji, u.profile_theme_primary, u.profile_theme_accent,
+                           u.profile_effect, u.badges, u.status, u.custom_status, u.bio, u.created_at,
+                           sm.role, sm.can_call, sm.nickname, sm.server_avatar_url, sm.joined_at
                     FROM server_members sm
                     JOIN users u ON sm.user_id = u.id
                     WHERE sm.server_id = ?
@@ -979,17 +1364,56 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 """, (server_id, owner_id))
                 members = []
                 for r in c.fetchall():
-                    m = dict(r)
-                    if not m.get("display_name"):
-                        m["display_name"] = m["username"]
+                    m = public_user_dict(r)
                     m["is_owner"] = m["id"] == owner_id
                     if m["is_owner"]:
                         m["role"] = "admin"
                         m["can_call"] = 1
+                    m["nickname"] = m.get("nickname") or ""
+                    m["server_avatar_url"] = m.get("server_avatar_url") or ""
+                    m["role_style"] = role_styles.get(m["role"], DEFAULT_ROLE_STYLES["member"])
                     members.append(m)
-                return self.send_json({"members": members})
+                return self.send_json({"members": members, "role_styles": role_styles})
             finally:
                 conn.close()
+
+        if path.startswith("/api/servers/") and path.endswith("/role-styles"):
+            parts = path.split("/")
+            try:
+                server_id = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid server ID")
+            conn = get_db()
+            try:
+                if not get_user_server_role(conn, server_id, user["id"]):
+                    return self.send_text_error(403, "Forbidden")
+                return self.send_json({"role_styles": get_server_role_styles_map(conn, server_id)})
+            finally:
+                conn.close()
+
+        if path.startswith("/api/servers/") and path.endswith("/emojis"):
+            parts = path.split("/")
+            try:
+                server_id = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid server ID")
+            return self._handle_list_server_emojis(user, server_id)
+
+        if path.startswith("/api/servers/") and path.endswith("/stickers"):
+            parts = path.split("/")
+            try:
+                server_id = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid server ID")
+            return self._handle_list_server_stickers(user, server_id)
+
+        if path.startswith("/api/servers/") and path.endswith("/soundboard"):
+            parts = path.split("/")
+            try:
+                server_id = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid server ID")
+            return self._handle_list_soundboard(user, server_id)
 
         if path.startswith("/api/servers/") and path.endswith("/requests"):
             parts = path.split("/")
@@ -1005,7 +1429,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 c = conn.cursor()
                 c.execute("""
                     SELECT r.server_id, r.user_id, r.status, r.created_at,
-                           u.display_name, u.username, u.discriminator, u.avatar_color, u.status as user_status
+                           u.display_name, u.username, u.discriminator, u.avatar_color, u.avatar_url, u.status as user_status
                     FROM server_join_requests r
                     JOIN users u ON r.user_id = u.id
                     WHERE r.server_id = ? AND r.status = 'pending'
@@ -1014,7 +1438,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 join_reqs = [dict(r) for r in c.fetchall()]
                 c.execute("""
                     SELECT r.server_id, r.user_id, r.channel_id, r.call_type, r.status, r.created_at,
-                           u.display_name, u.username, u.discriminator, u.avatar_color, u.status as user_status
+                           u.display_name, u.username, u.discriminator, u.avatar_color, u.avatar_url, u.status as user_status
                     FROM rtc_permission_requests r
                     JOIN users u ON r.user_id = u.id
                     WHERE r.server_id = ? AND r.status = 'pending'
@@ -1037,7 +1461,9 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     return self.send_text_error(403, "Forbidden")
                 c = conn.cursor()
                 c.execute("""
-                    SELECT m.*, u.display_name, u.username, u.discriminator, u.avatar_color, u.banner_color, u.bio, u.status as user_status
+                    SELECT m.*, u.display_name, u.username, u.discriminator, u.avatar_color, u.banner_color,
+                           u.avatar_url, u.avatar_decoration, u.pronouns, u.custom_status_emoji, u.badges,
+                           u.bio, u.status as user_status
                     FROM messages m
                     JOIN users u ON m.user_id = u.id
                     WHERE m.channel_id = ?
@@ -1090,7 +1516,8 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     return self.send_text_error(403, "Forbidden")
                 c = conn.cursor()
                 c.execute("""
-                    SELECT m.*, u.display_name, u.username, u.discriminator, u.avatar_color
+                    SELECT m.*, u.display_name, u.username, u.discriminator, u.avatar_color,
+                           u.avatar_url, u.avatar_decoration, u.badges
                     FROM messages m
                     JOIN users u ON m.user_id = u.id
                     WHERE m.channel_id = ? AND m.pinned = 1
@@ -1114,7 +1541,8 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     return self.send_text_error(403, "Forbidden")
                 c = conn.cursor()
                 c.execute("""
-                    SELECT m.*, u.display_name, u.username, u.discriminator, u.avatar_color
+                    SELECT m.*, u.display_name, u.username, u.discriminator, u.avatar_color,
+                           u.avatar_url, u.avatar_decoration, u.badges
                     FROM messages m
                     JOIN users u ON m.user_id = u.id
                     WHERE m.channel_id = ?
@@ -1150,6 +1578,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             c = conn.cursor()
             c.execute("""
                 SELECT s.*, sm.role as my_role, sm.can_call as my_can_call,
+                       sm.nickname as my_nickname, sm.server_avatar_url as my_server_avatar_url,
                        (SELECT COUNT(*) FROM server_join_requests r WHERE r.server_id = s.id AND r.status = 'pending') as pending_requests_count,
                        (SELECT COUNT(*) FROM rtc_permission_requests rc WHERE rc.server_id = s.id AND rc.status = 'pending') as pending_call_requests_count
                 FROM servers s
@@ -1158,6 +1587,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 ORDER BY sm.joined_at ASC
             """, (user["id"],))
             servers = []
+            role_styles_by_server = {}
             for r in c.fetchall():
                 sd = dict(r)
                 if sd["owner_id"] == user["id"]:
@@ -1168,21 +1598,70 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 if sd["my_role"] not in ("admin", "mod"):
                     sd["pending_requests_count"] = 0
                     sd["pending_call_requests_count"] = 0
+                sd["my_nickname"] = sd.get("my_nickname") or ""
+                sd["my_server_avatar_url"] = sd.get("my_server_avatar_url") or ""
+                sd["icon_url"] = sd.get("icon_url") or ""
+                sd["banner_url"] = sd.get("banner_url") or ""
+                sd["banner_gradient"] = sd.get("banner_gradient") or ""
+                rstyles = get_server_role_styles_map(conn, sd["id"])
+                sd["role_styles"] = rstyles
+                role_styles_by_server[str(sd["id"])] = rstyles
                 servers.append(sd)
 
             server_ids = [s["id"] for s in servers]
             channels = []
+            custom_emojis = []
+            custom_stickers = []
+            soundboard = []
             if server_ids:
                 ph = ",".join("?" * len(server_ids))
                 c.execute(f"SELECT * FROM channels WHERE server_id IN ({ph}) ORDER BY position ASC, id ASC", server_ids)
                 channels = [dict(r) for r in c.fetchall()]
 
+                c.execute(f"SELECT * FROM server_emojis WHERE server_id IN ({ph}) ORDER BY name ASC", server_ids)
+                for e in c.fetchall():
+                    custom_emojis.append({
+                        "id": e["id"],
+                        "server_id": e["server_id"],
+                        "name": e["name"],
+                        "url": f"/uploads/emojis/{e['filepath']}",
+                        "animated": bool(e["animated"]),
+                        "uploader_id": e["uploader_id"],
+                    })
+
+                c.execute(f"SELECT * FROM server_stickers WHERE server_id IN ({ph}) ORDER BY created_at DESC", server_ids)
+                for st in c.fetchall():
+                    custom_stickers.append({
+                        "id": st["id"],
+                        "server_id": st["server_id"],
+                        "name": st["name"],
+                        "description": st["description"] or "",
+                        "url": f"/uploads/stickers/{st['filepath']}",
+                        "animated": bool(st["animated"]),
+                        "uploader_id": st["uploader_id"],
+                    })
+
+                c.execute(f"SELECT * FROM server_soundboard WHERE server_id IN ({ph}) ORDER BY created_at DESC", server_ids)
+                for sb in c.fetchall():
+                    soundboard.append({
+                        "id": sb["id"],
+                        "server_id": sb["server_id"],
+                        "name": sb["name"],
+                        "emoji": sb["emoji"] or "",
+                        "url": f"/uploads/soundboard/{sb['filepath']}",
+                        "duration_ms": sb["duration_ms"] or 0,
+                        "uploader_id": sb["uploader_id"],
+                    })
+
             c.execute("""
                 SELECT ch.id, ch.type, ch.created_at,
                        u.id as peer_id, u.display_name as peer_display_name, u.username as peer_username,
                        u.discriminator as peer_discriminator, u.avatar_color as peer_avatar_color,
-                       u.banner_color as peer_banner_color, u.status as peer_status,
-                       u.custom_status as peer_custom_status, u.bio as peer_bio
+                       u.avatar_url as peer_avatar_url, u.avatar_decoration as peer_avatar_decoration,
+                       u.banner_color as peer_banner_color, u.banner_url as peer_banner_url,
+                       u.banner_gradient as peer_banner_gradient, u.pronouns as peer_pronouns,
+                       u.custom_status_emoji as peer_custom_status_emoji,
+                       u.status as peer_status, u.custom_status as peer_custom_status, u.bio as peer_bio
                 FROM channels ch
                 JOIN dm_participants dp1 ON dp1.channel_id = ch.id AND dp1.user_id = ?
                 JOIN dm_participants dp2 ON dp2.channel_id = ch.id AND dp2.user_id != ?
@@ -1198,8 +1677,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 dms.append(d)
 
             c.execute("""
-                SELECT u.id, u.display_name, u.username, u.discriminator, u.avatar_color, u.banner_color,
-                       u.status, u.custom_status, u.bio, u.created_at, f.status as rel_status
+                SELECT u.*, f.status as rel_status
                 FROM friends f
                 JOIN users u ON f.friend_id = u.id
                 WHERE f.user_id = ?
@@ -1207,12 +1685,14 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             """, (user["id"],))
             friends = [public_user_dict(r) for r in c.fetchall()]
 
-            c.execute("""
-                SELECT id, display_name, username, discriminator, avatar_color, banner_color, status, custom_status, bio, created_at
-                FROM users
-                ORDER BY display_name COLLATE NOCASE ASC
-            """)
+            c.execute("SELECT * FROM users ORDER BY display_name COLLATE NOCASE ASC")
             all_users = [public_user_dict(r) for r in c.fetchall()]
+
+            c.execute("SELECT target_user_id, note FROM user_notes WHERE author_id = ?", (user["id"],))
+            user_notes = {str(r["target_user_id"]): r["note"] for r in c.fetchall() if r["note"]}
+
+            c.execute("SELECT gif_id FROM gif_favorites WHERE user_id = ?", (user["id"],))
+            favorite_gif_ids = [r["gif_id"] for r in c.fetchall()]
 
             c.execute("SELECT channel_id, last_read_msg_id FROM read_state WHERE user_id = ?", (user["id"],))
             read_map = {r["channel_id"]: r["last_read_msg_id"] for r in c.fetchall()}
@@ -1236,6 +1716,12 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 "all_users": all_users,
                 "unread": unread,
                 "rtc_rooms": rtc_rooms,
+                "server_role_styles": role_styles_by_server,
+                "custom_emojis": custom_emojis,
+                "custom_stickers": custom_stickers,
+                "soundboard": soundboard,
+                "favorite_gif_ids": favorite_gif_ids,
+                "user_notes": user_notes,
             })
         finally:
             conn.close()
@@ -1279,6 +1765,44 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 return self.send_text_error(401, "Unauthorized")
             return self._handle_file_upload(user)
 
+        # Cosmetic & Media Upload Endpoints (accept raw binary or JSON base64)
+        if path in ("/api/profile/avatar", "/api/profile/banner", "/api/gifs/upload") or (
+            path.startswith("/api/servers/") and (
+                path.endswith("/my-avatar")
+                or path.endswith("/icon")
+                or path.endswith("/banner")
+                or path.endswith("/emojis/upload")
+                or path.endswith("/stickers/upload")
+                or path.endswith("/soundboard/upload")
+            )
+        ):
+            user = self.get_current_user()
+            if not user:
+                return self.send_text_error(401, "Unauthorized")
+            if path == "/api/profile/avatar":
+                return self._handle_upload_profile_media(user, "avatar")
+            if path == "/api/profile/banner":
+                return self._handle_upload_profile_media(user, "banner")
+            if path == "/api/gifs/upload":
+                return self._handle_upload_gif(user)
+            parts = path.split("/")
+            try:
+                srv_id = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid server ID")
+            if path.endswith("/my-avatar"):
+                return self._handle_upload_server_my_avatar(user, srv_id)
+            if path.endswith("/icon"):
+                return self._handle_upload_server_branding(user, srv_id, "icon")
+            if path.endswith("/banner"):
+                return self._handle_upload_server_branding(user, srv_id, "banner")
+            if path.endswith("/emojis/upload"):
+                return self._handle_upload_server_emoji(user, srv_id)
+            if path.endswith("/stickers/upload"):
+                return self._handle_upload_server_sticker(user, srv_id)
+            if path.endswith("/soundboard/upload"):
+                return self._handle_upload_soundboard(user, srv_id)
+
         data = self.parse_json_body()
 
         if path == "/api/register":
@@ -1294,6 +1818,17 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
 
         if path == "/api/profile":
             return self._handle_profile_update(user, data)
+        if path == "/api/gifs/favorite-by-url":
+            return self._handle_favorite_gif_by_url(user, data)
+        if path.startswith("/api/gifs/") and path.endswith("/favorite"):
+            parts = path.split("/")
+            try:
+                gif_id = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid GIF ID")
+            return self._handle_toggle_gif_favorite(user, gif_id)
+        if path == "/api/soundboard/play":
+            return self._handle_play_soundboard(user, data)
         if path == "/api/servers":
             return self._handle_create_server(user, data)
         if path == "/api/servers/join":
@@ -1433,6 +1968,30 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             return self.send_text_error(401, "Unauthorized")
         data = self.parse_json_body()
 
+        if path.startswith("/api/users/") and path.endswith("/note"):
+            parts = path.split("/")
+            try:
+                target_uid = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid user ID")
+            return self._handle_update_user_note(user, target_uid, data)
+
+        if path.startswith("/api/servers/") and path.endswith("/my-profile"):
+            parts = path.split("/")
+            try:
+                srv_id = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid server ID")
+            return self._handle_update_server_my_profile(user, srv_id, data)
+
+        if path.startswith("/api/servers/") and path.endswith("/role-styles"):
+            parts = path.split("/")
+            try:
+                srv_id = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid server ID")
+            return self._handle_update_server_role_styles(user, srv_id, data)
+
         if path.startswith("/api/servers/") and path.endswith("/settings"):
             parts = path.split("/")
             try:
@@ -1558,6 +2117,41 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     conn.close()
             broadcast_event("servers_directory_update", {"server_id": srv_id})
             return self.send_json({"success": True})
+
+        if path.startswith("/api/gifs/"):
+            parts = path.split("/")
+            try:
+                gif_id = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid GIF ID")
+            return self._handle_delete_gif(user, gif_id)
+
+        if path.startswith("/api/servers/") and "/emojis/" in path:
+            parts = path.split("/")
+            try:
+                srv_id = int(parts[3])
+                emoji_id = int(parts[5])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid emoji ID")
+            return self._handle_delete_server_emoji(user, srv_id, emoji_id)
+
+        if path.startswith("/api/servers/") and "/stickers/" in path:
+            parts = path.split("/")
+            try:
+                srv_id = int(parts[3])
+                sticker_id = int(parts[5])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid sticker ID")
+            return self._handle_delete_server_sticker(user, srv_id, sticker_id)
+
+        if path.startswith("/api/servers/") and "/soundboard/" in path:
+            parts = path.split("/")
+            try:
+                srv_id = int(parts[3])
+                clip_id = int(parts[5])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid soundboard ID")
+            return self._handle_delete_soundboard(user, srv_id, clip_id)
 
         if path.startswith("/api/friends/"):
             parts = path.split("/")
@@ -1701,8 +2295,10 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         status = data.get("status", user["status"])
         if status not in ("online", "idle", "dnd", "offline"):
             status = "online"
-        custom_status = (data.get("custom_status") if "custom_status" in data else user.get("custom_status", ""))[:80]
-        bio = (data.get("bio") if "bio" in data else user.get("bio", ""))[:240]
+        custom_status = (data.get("custom_status") if "custom_status" in data else user.get("custom_status", "")).strip()[:80]
+        custom_status_emoji = (data.get("custom_status_emoji") if "custom_status_emoji" in data else user.get("custom_status_emoji", "")).strip()[:16]
+        pronouns = (data.get("pronouns") if "pronouns" in data else user.get("pronouns", "")).strip()[:32]
+        bio = (data.get("bio") if "bio" in data else user.get("bio", ""))[:300]
         avatar_color = data.get("avatar_color", user.get("avatar_color", "#5865F2"))
         banner_color = data.get("banner_color", user.get("banner_color", avatar_color))
         if not re.match(r"^#[0-9a-fA-F]{6}$", avatar_color or ""):
@@ -1710,14 +2306,73 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         if not re.match(r"^#[0-9a-fA-F]{6}$", banner_color or ""):
             banner_color = avatar_color
 
+        banner_gradient = sanitize_css_gradient(data["banner_gradient"]) if "banner_gradient" in data else (user.get("banner_gradient") or "")
+        avatar_decoration = data.get("avatar_decoration", user.get("avatar_decoration", "")) or ""
+        if avatar_decoration not in VALID_DECORATIONS:
+            avatar_decoration = user.get("avatar_decoration", "") or ""
+        profile_theme_primary = data.get("profile_theme_primary", user.get("profile_theme_primary", "")) or ""
+        profile_theme_accent = data.get("profile_theme_accent", user.get("profile_theme_accent", "")) or ""
+        if profile_theme_primary and not re.match(r"^#[0-9a-fA-F]{6}$", profile_theme_primary):
+            profile_theme_primary = ""
+        if profile_theme_accent and not re.match(r"^#[0-9a-fA-F]{6}$", profile_theme_accent):
+            profile_theme_accent = ""
+        profile_effect = data.get("profile_effect", user.get("profile_effect", "")) or ""
+        if profile_effect not in VALID_PROFILE_EFFECTS:
+            profile_effect = user.get("profile_effect", "") or ""
+
+        badges = user.get("badges") if isinstance(user.get("badges"), list) else ["early_supporter"]
+        if "badges" in data and isinstance(data["badges"], list):
+            badges = [b for b in data["badges"] if isinstance(b, str) and b in VALID_BADGES][:6]
+
+        prefs = dict(user.get("preferences") or {})
+        if "preferences" in data and isinstance(data["preferences"], dict):
+            incoming = data["preferences"]
+            if isinstance(incoming.get("theme"), str) and len(incoming["theme"]) <= 32:
+                prefs["theme"] = incoming["theme"]
+            if incoming.get("density") in ("cozy", "compact"):
+                prefs["density"] = incoming["density"]
+            if "font_size" in incoming:
+                try:
+                    fs = int(incoming["font_size"])
+                    prefs["font_size"] = max(12, min(20, fs))
+                except (TypeError, ValueError):
+                    pass
+            if "animate_gifs" in incoming:
+                prefs["animate_gifs"] = bool(incoming["animate_gifs"])
+            if "sounds_enabled" in incoming:
+                prefs["sounds_enabled"] = bool(incoming["sounds_enabled"])
+
+        avatar_url = user.get("avatar_url") or ""
+        banner_url = user.get("banner_url") or ""
+        if data.get("clear_avatar") and avatar_url:
+            _safe_remove_upload_url(avatar_url)
+            avatar_url = ""
+        if data.get("clear_banner") and banner_url:
+            _safe_remove_upload_url(banner_url)
+            banner_url = ""
+
         with DB_WRITE_LOCK:
             conn = get_db()
             try:
                 conn.execute("""
-                    UPDATE users SET display_name = ?, status = ?, custom_status = ?, bio = ?, avatar_color = ?, banner_color = ?
+                    UPDATE users
+                    SET display_name = ?, status = ?, custom_status = ?, custom_status_emoji = ?,
+                        pronouns = ?, bio = ?, avatar_color = ?, banner_color = ?, banner_gradient = ?,
+                        avatar_url = ?, banner_url = ?, avatar_decoration = ?,
+                        profile_theme_primary = ?, profile_theme_accent = ?, profile_effect = ?,
+                        badges = ?, preferences = ?
                     WHERE id = ?
-                """, (display_name, status, custom_status, bio, avatar_color, banner_color, user["id"]))
+                """, (
+                    display_name, status, custom_status, custom_status_emoji,
+                    pronouns, bio, avatar_color, banner_color, banner_gradient,
+                    avatar_url, banner_url, avatar_decoration,
+                    profile_theme_primary, profile_theme_accent, profile_effect,
+                    json.dumps(badges), json.dumps(prefs), user["id"],
+                ))
                 conn.commit()
+                c = conn.cursor()
+                c.execute("SELECT * FROM users WHERE id = ?", (user["id"],))
+                updated_user = public_user_dict(c.fetchone())
             finally:
                 conn.close()
 
@@ -1726,11 +2381,21 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             "display_name": display_name,
             "status": status,
             "custom_status": custom_status,
+            "custom_status_emoji": custom_status_emoji,
+            "pronouns": pronouns,
             "bio": bio,
             "avatar_color": avatar_color,
             "banner_color": banner_color,
+            "banner_gradient": banner_gradient,
+            "avatar_url": avatar_url,
+            "banner_url": banner_url,
+            "avatar_decoration": avatar_decoration,
+            "profile_theme_primary": profile_theme_primary,
+            "profile_theme_accent": profile_theme_accent,
+            "profile_effect": profile_effect,
+            "badges": badges,
         })
-        return self.send_json({"success": True, "display_name": display_name})
+        return self.send_json({"success": True, "display_name": display_name, "user": updated_user})
 
     def _handle_create_server(self, user, data):
         name = (data.get("name") or "").strip()[:48]
@@ -1790,10 +2455,24 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 description = (data.get("description") if "description" in data else srv["description"]).strip()[:160]
                 require_approval = 1 if data.get("require_approval", bool(srv["require_approval"])) else 0
                 require_call_permission = 1 if data.get("require_call_permission", bool(srv["require_call_permission"])) else 0
-                c.execute(
-                    "UPDATE servers SET name = ?, description = ?, require_approval = ?, require_call_permission = ? WHERE id = ?",
-                    (name, description, require_approval, require_call_permission, srv_id),
-                )
+                banner_color = data.get("banner_color", srv["banner_color"] or "#5865F2")
+                if not re.match(r"^#[0-9a-fA-F]{6}$", banner_color or ""):
+                    banner_color = srv["banner_color"] or "#5865F2"
+                banner_gradient = sanitize_css_gradient(data["banner_gradient"]) if "banner_gradient" in data else (srv["banner_gradient"] or "")
+                icon_url = srv["icon_url"] or ""
+                banner_url = srv["banner_url"] or ""
+                if data.get("clear_icon") and icon_url:
+                    _safe_remove_upload_url(icon_url)
+                    icon_url = ""
+                if data.get("clear_banner") and banner_url:
+                    _safe_remove_upload_url(banner_url)
+                    banner_url = ""
+                c.execute("""
+                    UPDATE servers
+                    SET name = ?, description = ?, require_approval = ?, require_call_permission = ?,
+                        banner_color = ?, banner_gradient = ?, icon_url = ?, banner_url = ?
+                    WHERE id = ?
+                """, (name, description, require_approval, require_call_permission, banner_color, banner_gradient, icon_url, banner_url, srv_id))
                 conn.commit()
                 c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
                 targets = [r["user_id"] for r in c.fetchall()]
@@ -1806,9 +2485,21 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             "description": description,
             "require_approval": require_approval,
             "require_call_permission": require_call_permission,
+            "banner_color": banner_color,
+            "banner_gradient": banner_gradient,
+            "icon_url": icon_url,
+            "banner_url": banner_url,
         }, targets)
         broadcast_event("servers_directory_update", {"server_id": srv_id})
-        return self.send_json({"success": True, "require_approval": require_approval, "require_call_permission": require_call_permission})
+        return self.send_json({
+            "success": True,
+            "require_approval": require_approval,
+            "require_call_permission": require_call_permission,
+            "icon_url": icon_url,
+            "banner_url": banner_url,
+            "banner_color": banner_color,
+            "banner_gradient": banner_gradient,
+        })
 
     def _handle_join_server(self, user, data):
         invite = (data.get("invite_code") or "").strip().upper()
@@ -2157,10 +2848,14 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         content = (data.get("content") or "").strip()[:4000]
         reply_to_id = data.get("reply_to_id")
         attachment_file_id = data.get("attachment_file_id")
+        sticker_id = data.get("sticker_id")
+        gif_url = (data.get("gif_url") or "").strip()[:260]
+        if gif_url and not gif_url.startswith("/uploads/gifs/"):
+            gif_url = ""
         poll_data = data.get("poll")
 
-        if not content and not poll_data and not attachment_file_id:
-            return self.send_text_error(400, "Message content, poll, or attachment required")
+        if not content and not poll_data and not attachment_file_id and not sticker_id and not gif_url:
+            return self.send_text_error(400, "Message content, poll, sticker, GIF, or attachment required")
 
         with DB_WRITE_LOCK:
             conn = get_db()
@@ -2173,11 +2868,20 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     frow = c.fetchone()
                     if not frow or frow["channel_id"] != channel_id:
                         return self.send_text_error(403, "Attachment does not belong to this conversation")
+                if sticker_id:
+                    try:
+                        sticker_id = int(sticker_id)
+                        c.execute("SELECT server_id FROM server_stickers WHERE id = ?", (sticker_id,))
+                        strow = c.fetchone()
+                        if not strow or not get_user_server_role(conn, strow["server_id"], user["id"]):
+                            return self.send_text_error(403, "Sticker not accessible")
+                    except (TypeError, ValueError):
+                        sticker_id = None
                 enc = encrypt_message(f"ch:{channel_id}", content)
                 c.execute("""
-                    INSERT INTO messages (channel_id, user_id, content, reply_to_id, attachment_file_id, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                """, (channel_id, user["id"], enc, reply_to_id, attachment_file_id, time.time()))
+                    INSERT INTO messages (channel_id, user_id, content, reply_to_id, attachment_file_id, sticker_id, gif_url, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, (channel_id, user["id"], enc, reply_to_id, attachment_file_id, sticker_id, gif_url, time.time()))
                 msg_id = c.lastrowid
 
                 if poll_data and poll_data.get("question") and poll_data.get("options"):
@@ -2188,7 +2892,9 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
 
                 conn.commit()
                 c.execute("""
-                    SELECT m.*, u.display_name, u.username, u.discriminator, u.avatar_color, u.banner_color, u.bio, u.status as user_status
+                    SELECT m.*, u.display_name, u.username, u.discriminator, u.avatar_color, u.banner_color,
+                           u.avatar_url, u.avatar_decoration, u.pronouns, u.custom_status_emoji, u.badges,
+                           u.bio, u.status as user_status
                     FROM messages m
                     JOIN users u ON m.user_id = u.id
                     WHERE m.id = ?
@@ -2518,7 +3224,8 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         finally:
             conn.close()
 
-        stored_name = f".{int(time.time())}_{secrets.token_hex(6)}_{filename}.lcf"
+        # Files inside .channel_attachments/ do NOT start with a dot
+        stored_name = f"{int(time.time())}_{secrets.token_hex(6)}_{filename}.lcf"
         attach_root = os.path.realpath(ATTACH_DIR)
         resolved = os.path.realpath(os.path.join(ATTACH_DIR, stored_name))
         if not resolved.startswith(attach_root + os.sep):
@@ -2593,16 +3300,697 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         return self.send_json({"success": True, "file": file_rec})
 
     # -----------------------------------------------------------------------
+    # Phase 1 Cosmetic, Profile, Server Branding, Emoji, Sticker, GIF & Soundboard Handlers
+    # -----------------------------------------------------------------------
+    def _read_media_upload(self, allowed_exts: set, max_bytes: int):
+        """Reads a raw binary or JSON base64 media upload, validates size and binary magic header."""
+        ctype = self.headers.get("Content-Type", "")
+        meta = {}
+        if "application/json" in ctype:
+            data = self.parse_json_body()
+            meta = data
+            orig_name = sanitize_filename(data.get("filename") or "upload.bin")
+            b64 = data.get("filedata") or ""
+            if "," in b64 and b64.startswith("data:"):
+                b64 = b64.split(",", 1)[1]
+            try:
+                raw = base64.b64decode(b64)
+            except Exception:
+                return None, None, None, False, meta, "Invalid base64 upload data"
+        else:
+            try:
+                total = int(self.headers.get("Content-Length", 0))
+            except ValueError:
+                return None, None, None, False, meta, "Invalid Content-Length"
+            if total <= 0:
+                return None, None, None, False, meta, "Upload file cannot be empty"
+            if total > max_bytes:
+                return None, None, None, False, meta, f"File exceeds {max_bytes // (1024 * 1024)} MB limit"
+            orig_name = sanitize_filename(unquote(self.headers.get("X-File-Name", "upload.bin")))
+            meta = {
+                "filename": orig_name,
+                "name": unquote(self.headers.get("X-Name", "")),
+                "title": unquote(self.headers.get("X-Title", "")),
+                "tags": unquote(self.headers.get("X-Tags", "")),
+                "description": unquote(self.headers.get("X-Description", "")),
+                "emoji": unquote(self.headers.get("X-Emoji", "")),
+            }
+            raw = self.rfile.read(total)
+
+        if not raw:
+            return None, None, None, False, meta, "Upload file cannot be empty"
+        if len(raw) > max_bytes:
+            return None, None, None, False, meta, f"File exceeds {max_bytes // (1024 * 1024)} MB limit"
+
+        ext_hint = os.path.splitext(orig_name)[1].lower()
+        det_ext, det_mime, animated = detect_media_format(raw, ext_hint)
+        if not det_ext or det_ext not in allowed_exts:
+            return None, None, None, False, meta, f"Unsupported or unsafe file format (allowed: {', '.join(sorted(allowed_exts))})"
+        return raw, det_ext, det_mime, animated, meta, None
+
+    def _save_to_upload_subdir(self, category: str, raw: bytes, ext: str):
+        """Saves file into Main/.uploads/.<category>/ with NO leading dot on the file inside the dot folder."""
+        _ensure_upload_dirs()
+        sub = UPLOAD_SUBDIRS[category]
+        sub_real = os.path.realpath(sub)
+        fname = f"{int(time.time())}_{secrets.token_hex(8)}{ext}"
+        dest = os.path.realpath(os.path.join(sub, fname))
+        if not dest.startswith(sub_real + os.sep):
+            raise ValueError("Invalid upload destination")
+        with open(dest, "wb") as f:
+            f.write(raw)
+        return fname, f"/uploads/{category}/{fname}"
+
+    def _serve_uploaded_media(self, user, path: str, query):
+        parts = path.strip("/").split("/")
+        if len(parts) != 3 or parts[0] != "uploads":
+            return self.send_text_error(404, "Media not found")
+        category, fname = parts[1], parts[2]
+        sub = UPLOAD_SUBDIRS.get(category)
+        if not sub or not fname or "/" in fname or "\\" in fname or fname in (".", ".."):
+            return self.send_text_error(404, "Media not found")
+        sub_real = os.path.realpath(sub)
+        resolved = os.path.realpath(os.path.join(sub, fname))
+        if not resolved.startswith(sub_real + os.sep) or not os.path.isfile(resolved):
+            return self.send_text_error(404, "Media not found")
+        force_dl = query.get("download", ["0"])[0] == "1"
+        return self.serve_media(resolved, fname, force_download=force_dl, context_id="")
+
+    def _handle_upload_profile_media(self, user, kind: str):
+        raw, ext, _, _, _, err = self._read_media_upload(VALID_IMAGE_EXTS, 15 * 1024 * 1024)
+        if err:
+            return self.send_text_error(400, err)
+        category = "avatars" if kind == "avatar" else "banners"
+        col = "avatar_url" if kind == "avatar" else "banner_url"
+        _, url = self._save_to_upload_subdir(category, raw, ext)
+        old_url = user.get(col) or ""
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                conn.execute(f"UPDATE users SET {col} = ? WHERE id = ?", (url, user["id"]))
+                conn.commit()
+                c = conn.cursor()
+                c.execute("SELECT * FROM users WHERE id = ?", (user["id"],))
+                updated_user = public_user_dict(c.fetchone())
+            finally:
+                conn.close()
+        if old_url:
+            _safe_remove_upload_url(old_url)
+        broadcast_event("presence_update", {
+            "user_id": user["id"],
+            col: url,
+            "display_name": updated_user["display_name"],
+            "status": updated_user["status"],
+        })
+        return self.send_json({"success": True, col: url, "url": url, "user": updated_user})
+
+    def _handle_get_user_profile(self, user, target_uid: int, srv_id):
+        conn = get_db()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM users WHERE id = ?", (target_uid,))
+            urow = c.fetchone()
+            if not urow:
+                return self.send_text_error(404, "User not found")
+            prof = public_user_dict(urow)
+
+            c.execute("SELECT note FROM user_notes WHERE author_id = ? AND target_user_id = ?", (user["id"], target_uid))
+            nrow = c.fetchone()
+            prof["note"] = nrow["note"] if nrow else ""
+
+            c.execute("""
+                SELECT s.id, s.name, s.icon, s.icon_url, s.banner_color
+                FROM servers s
+                JOIN server_members m1 ON m1.server_id = s.id AND m1.user_id = ?
+                JOIN server_members m2 ON m2.server_id = s.id AND m2.user_id = ?
+                ORDER BY s.name COLLATE NOCASE ASC
+            """, (user["id"], target_uid))
+            prof["mutual_servers"] = [dict(r) for r in c.fetchall()]
+
+            prof["server_profile"] = None
+            if srv_id and get_user_server_role(conn, srv_id, user["id"]):
+                c.execute("SELECT owner_id FROM servers WHERE id = ?", (srv_id,))
+                srow = c.fetchone()
+                owner_id = srow["owner_id"] if srow else None
+                c.execute("SELECT role, nickname, server_avatar_url, joined_at FROM server_members WHERE server_id = ? AND user_id = ?", (srv_id, target_uid))
+                sm = c.fetchone()
+                if sm:
+                    eff_role = "admin" if target_uid == owner_id else (sm["role"] or "member")
+                    rstyles = get_server_role_styles_map(conn, srv_id)
+                    prof["server_profile"] = {
+                        "server_id": srv_id,
+                        "role": eff_role,
+                        "is_owner": target_uid == owner_id,
+                        "nickname": sm["nickname"] or "",
+                        "server_avatar_url": sm["server_avatar_url"] or "",
+                        "joined_at": sm["joined_at"],
+                        "role_style": rstyles.get(eff_role, DEFAULT_ROLE_STYLES["member"]),
+                    }
+            return self.send_json({"profile": prof})
+        finally:
+            conn.close()
+
+    def _handle_update_user_note(self, user, target_uid: int, data):
+        note = (data.get("note") or "").strip()[:300]
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                c = conn.cursor()
+                c.execute("SELECT 1 FROM users WHERE id = ?", (target_uid,))
+                if not c.fetchone():
+                    return self.send_text_error(404, "User not found")
+                if note:
+                    c.execute("""
+                        INSERT INTO user_notes (author_id, target_user_id, note, updated_at)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(author_id, target_user_id) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at
+                    """, (user["id"], target_uid, note, time.time()))
+                else:
+                    c.execute("DELETE FROM user_notes WHERE author_id = ? AND target_user_id = ?", (user["id"], target_uid))
+                conn.commit()
+            finally:
+                conn.close()
+        return self.send_json({"success": True, "target_user_id": target_uid, "note": note})
+
+    def _handle_update_server_my_profile(self, user, srv_id: int, data):
+        nickname = (data.get("nickname") or "").strip()[:32]
+        clear_avatar = bool(data.get("clear_avatar", False))
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                if not get_user_server_role(conn, srv_id, user["id"]):
+                    return self.send_text_error(403, "You are not a member of this server")
+                c = conn.cursor()
+                c.execute("SELECT server_avatar_url FROM server_members WHERE server_id = ? AND user_id = ?", (srv_id, user["id"]))
+                row = c.fetchone()
+                old_url = (row["server_avatar_url"] or "") if row else ""
+                new_url = "" if clear_avatar else old_url
+                if clear_avatar and old_url:
+                    _safe_remove_upload_url(old_url)
+                c.execute("UPDATE server_members SET nickname = ?, server_avatar_url = ? WHERE server_id = ? AND user_id = ?", (nickname, new_url, srv_id, user["id"]))
+                conn.commit()
+                c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
+                targets = [r["user_id"] for r in c.fetchall()]
+            finally:
+                conn.close()
+        broadcast_event("member_profile_updated", {
+            "server_id": srv_id,
+            "user_id": user["id"],
+            "nickname": nickname,
+            "server_avatar_url": new_url,
+        }, targets)
+        return self.send_json({"success": True, "nickname": nickname, "server_avatar_url": new_url})
+
+    def _handle_upload_server_my_avatar(self, user, srv_id: int):
+        raw, ext, _, _, _, err = self._read_media_upload(VALID_IMAGE_EXTS, 15 * 1024 * 1024)
+        if err:
+            return self.send_text_error(400, err)
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                if not get_user_server_role(conn, srv_id, user["id"]):
+                    return self.send_text_error(403, "You are not a member of this server")
+                c = conn.cursor()
+                c.execute("SELECT nickname, server_avatar_url FROM server_members WHERE server_id = ? AND user_id = ?", (srv_id, user["id"]))
+                row = c.fetchone()
+                old_url = (row["server_avatar_url"] or "") if row else ""
+                nickname = (row["nickname"] or "") if row else ""
+                _, url = self._save_to_upload_subdir("avatars", raw, ext)
+                c.execute("UPDATE server_members SET server_avatar_url = ? WHERE server_id = ? AND user_id = ?", (url, srv_id, user["id"]))
+                conn.commit()
+                c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
+                targets = [r["user_id"] for r in c.fetchall()]
+            finally:
+                conn.close()
+        if old_url:
+            _safe_remove_upload_url(old_url)
+        broadcast_event("member_profile_updated", {
+            "server_id": srv_id,
+            "user_id": user["id"],
+            "nickname": nickname,
+            "server_avatar_url": url,
+        }, targets)
+        return self.send_json({"success": True, "server_avatar_url": url, "url": url})
+
+    def _handle_upload_server_branding(self, user, srv_id: int, kind: str):
+        raw, ext, _, _, _, err = self._read_media_upload(VALID_IMAGE_EXTS, 15 * 1024 * 1024)
+        if err:
+            return self.send_text_error(400, err)
+        col = "icon_url" if kind == "icon" else "banner_url"
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                role = get_user_server_role(conn, srv_id, user["id"])
+                if role not in ("admin", "mod"):
+                    return self.send_text_error(403, "Only Admins or Mods can update server branding")
+                c = conn.cursor()
+                c.execute("SELECT icon_url, banner_url FROM servers WHERE id = ?", (srv_id,))
+                srow = c.fetchone()
+                if not srow:
+                    return self.send_text_error(404, "Server not found")
+                old_url = srow[col] or ""
+                _, url = self._save_to_upload_subdir("servers", raw, ext)
+                c.execute(f"UPDATE servers SET {col} = ? WHERE id = ?", (url, srv_id))
+                conn.commit()
+                c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
+                targets = [r["user_id"] for r in c.fetchall()]
+            finally:
+                conn.close()
+        if old_url:
+            _safe_remove_upload_url(old_url)
+        broadcast_event("server_updated", {"server_id": srv_id, col: url}, targets)
+        broadcast_event("servers_directory_update", {"server_id": srv_id})
+        return self.send_json({"success": True, col: url, "url": url})
+
+    def _handle_update_server_role_styles(self, user, srv_id: int, data):
+        styles_in = data.get("role_styles") if isinstance(data.get("role_styles"), dict) else data
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                role = get_user_server_role(conn, srv_id, user["id"])
+                if role not in ("admin", "mod"):
+                    return self.send_text_error(403, "Only Admins or Mods can customize role aesthetics")
+                c = conn.cursor()
+                for rk in ("admin", "mod", "member"):
+                    if rk not in styles_in or not isinstance(styles_in[rk], dict):
+                        continue
+                    cfg = styles_in[rk]
+                    label = (cfg.get("label") or DEFAULT_ROLE_STYLES[rk]["label"]).strip()[:24]
+                    color = (cfg.get("color") or DEFAULT_ROLE_STYLES[rk]["color"]).strip()
+                    if not re.match(r"^#[0-9a-fA-F]{6}$", color):
+                        color = DEFAULT_ROLE_STYLES[rk]["color"]
+                    icon = (cfg.get("icon") or "").strip()[:16]
+                    name_style = cfg.get("name_style") if cfg.get("name_style") in VALID_NAME_STYLES else "solid"
+                    c.execute("""
+                        INSERT INTO server_role_styles (server_id, role_key, label, color, icon, name_style)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(server_id, role_key) DO UPDATE SET
+                            label = excluded.label, color = excluded.color,
+                            icon = excluded.icon, name_style = excluded.name_style
+                    """, (srv_id, rk, label, color, icon, name_style))
+                conn.commit()
+                updated = get_server_role_styles_map(conn, srv_id)
+                c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
+                targets = [r["user_id"] for r in c.fetchall()]
+            finally:
+                conn.close()
+        broadcast_event("server_roles_updated", {"server_id": srv_id, "role_styles": updated}, targets)
+        return self.send_json({"success": True, "role_styles": updated})
+
+    # --- Custom Server Emojis ---
+    def _handle_list_server_emojis(self, user, srv_id: int):
+        conn = get_db()
+        try:
+            if not get_user_server_role(conn, srv_id, user["id"]):
+                return self.send_text_error(403, "Forbidden")
+            c = conn.cursor()
+            c.execute("SELECT * FROM server_emojis WHERE server_id = ? ORDER BY name ASC", (srv_id,))
+            emojis = [{
+                "id": r["id"], "server_id": r["server_id"], "name": r["name"],
+                "url": f"/uploads/emojis/{r['filepath']}", "animated": bool(r["animated"]),
+                "uploader_id": r["uploader_id"], "created_at": r["created_at"],
+            } for r in c.fetchall()]
+            return self.send_json({"emojis": emojis})
+        finally:
+            conn.close()
+
+    def _handle_upload_server_emoji(self, user, srv_id: int):
+        raw, ext, _, animated, meta, err = self._read_media_upload(VALID_IMAGE_EXTS, 4 * 1024 * 1024)
+        if err:
+            return self.send_text_error(400, err)
+        raw_name = meta.get("name") or os.path.splitext(meta.get("filename") or "")[0]
+        shortcode = sanitize_shortcode(raw_name)
+        if len(shortcode) < 2:
+            return self.send_text_error(400, "Emoji shortcode must be at least 2 letters/numbers")
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                role = get_user_server_role(conn, srv_id, user["id"])
+                if role not in ("admin", "mod"):
+                    return self.send_text_error(403, "Only Admins or Mods can upload custom server emojis")
+                fname, url = self._save_to_upload_subdir("emojis", raw, ext)
+                c = conn.cursor()
+                try:
+                    c.execute("""
+                        INSERT INTO server_emojis (server_id, name, filepath, animated, uploader_id, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (srv_id, shortcode, fname, 1 if animated else 0, user["id"], time.time()))
+                    eid = c.lastrowid
+                    conn.commit()
+                except sqlite3.IntegrityError:
+                    _safe_remove_upload_url(url)
+                    return self.send_text_error(400, f"Emoji :{shortcode}: already exists in this server")
+                emoji_obj = {
+                    "id": eid, "server_id": srv_id, "name": shortcode,
+                    "url": url, "animated": bool(animated), "uploader_id": user["id"],
+                }
+                c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
+                targets = [r["user_id"] for r in c.fetchall()]
+            finally:
+                conn.close()
+        broadcast_event("server_emojis_updated", {"server_id": srv_id, "action": "add", "emoji": emoji_obj}, targets)
+        return self.send_json({"success": True, "emoji": emoji_obj})
+
+    def _handle_delete_server_emoji(self, user, srv_id: int, emoji_id: int):
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                role = get_user_server_role(conn, srv_id, user["id"])
+                if role not in ("admin", "mod"):
+                    return self.send_text_error(403, "Only Admins or Mods can delete custom server emojis")
+                c = conn.cursor()
+                c.execute("SELECT filepath FROM server_emojis WHERE id = ? AND server_id = ?", (emoji_id, srv_id))
+                row = c.fetchone()
+                if not row:
+                    return self.send_text_error(404, "Emoji not found")
+                c.execute("DELETE FROM server_emojis WHERE id = ?", (emoji_id,))
+                conn.commit()
+                _safe_remove_upload_url(f"/uploads/emojis/{row['filepath']}")
+                c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
+                targets = [r["user_id"] for r in c.fetchall()]
+            finally:
+                conn.close()
+        broadcast_event("server_emojis_updated", {"server_id": srv_id, "action": "delete", "emoji_id": emoji_id}, targets)
+        return self.send_json({"success": True})
+
+    # --- Custom Server Stickers ---
+    def _handle_list_server_stickers(self, user, srv_id: int):
+        conn = get_db()
+        try:
+            if not get_user_server_role(conn, srv_id, user["id"]):
+                return self.send_text_error(403, "Forbidden")
+            c = conn.cursor()
+            c.execute("SELECT * FROM server_stickers WHERE server_id = ? ORDER BY created_at DESC", (srv_id,))
+            stickers = [{
+                "id": r["id"], "server_id": r["server_id"], "name": r["name"],
+                "description": r["description"] or "",
+                "url": f"/uploads/stickers/{r['filepath']}", "animated": bool(r["animated"]),
+                "uploader_id": r["uploader_id"], "created_at": r["created_at"],
+            } for r in c.fetchall()]
+            return self.send_json({"stickers": stickers})
+        finally:
+            conn.close()
+
+    def _handle_upload_server_sticker(self, user, srv_id: int):
+        raw, ext, _, animated, meta, err = self._read_media_upload(VALID_IMAGE_EXTS, 6 * 1024 * 1024)
+        if err:
+            return self.send_text_error(400, err)
+        name = (meta.get("name") or os.path.splitext(meta.get("filename") or "")[0] or "Sticker").strip()[:36]
+        desc = (meta.get("description") or "").strip()[:100]
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                role = get_user_server_role(conn, srv_id, user["id"])
+                if role not in ("admin", "mod"):
+                    return self.send_text_error(403, "Only Admins or Mods can upload stickers")
+                fname, url = self._save_to_upload_subdir("stickers", raw, ext)
+                c = conn.cursor()
+                c.execute("""
+                    INSERT INTO server_stickers (server_id, name, description, filepath, animated, uploader_id, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (srv_id, name, desc, fname, 1 if animated else 0, user["id"], time.time()))
+                sid = c.lastrowid
+                conn.commit()
+                st_obj = {
+                    "id": sid, "server_id": srv_id, "name": name, "description": desc,
+                    "url": url, "animated": bool(animated), "uploader_id": user["id"],
+                }
+                c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
+                targets = [r["user_id"] for r in c.fetchall()]
+            finally:
+                conn.close()
+        broadcast_event("server_stickers_updated", {"server_id": srv_id, "action": "add", "sticker": st_obj}, targets)
+        return self.send_json({"success": True, "sticker": st_obj})
+
+    def _handle_delete_server_sticker(self, user, srv_id: int, sticker_id: int):
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                role = get_user_server_role(conn, srv_id, user["id"])
+                if role not in ("admin", "mod"):
+                    return self.send_text_error(403, "Only Admins or Mods can delete stickers")
+                c = conn.cursor()
+                c.execute("SELECT filepath FROM server_stickers WHERE id = ? AND server_id = ?", (sticker_id, srv_id))
+                row = c.fetchone()
+                if not row:
+                    return self.send_text_error(404, "Sticker not found")
+                c.execute("DELETE FROM server_stickers WHERE id = ?", (sticker_id,))
+                conn.commit()
+                _safe_remove_upload_url(f"/uploads/stickers/{row['filepath']}")
+                c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
+                targets = [r["user_id"] for r in c.fetchall()]
+            finally:
+                conn.close()
+        broadcast_event("server_stickers_updated", {"server_id": srv_id, "action": "delete", "sticker_id": sticker_id}, targets)
+        return self.send_json({"success": True})
+
+    # --- Offline LAN GIF Vault & Favorites ---
+    def _handle_list_gifs(self, user, q_str: str, fav_only: bool):
+        conn = get_db()
+        try:
+            c = conn.cursor()
+            if fav_only:
+                c.execute("""
+                    SELECT g.*, u.display_name as uploader_name, 1 as favorited
+                    FROM gif_vault g
+                    JOIN gif_favorites f ON f.gif_id = g.id AND f.user_id = ?
+                    LEFT JOIN users u ON g.uploader_id = u.id
+                    ORDER BY f.created_at DESC
+                """, (user["id"],))
+            else:
+                c.execute("""
+                    SELECT g.*, u.display_name as uploader_name,
+                           EXISTS(SELECT 1 FROM gif_favorites f WHERE f.gif_id = g.id AND f.user_id = ?) as favorited
+                    FROM gif_vault g
+                    LEFT JOIN users u ON g.uploader_id = u.id
+                    ORDER BY g.created_at DESC
+                """, (user["id"],))
+            gifs = []
+            for r in c.fetchall():
+                title = r["title"] or ""
+                tags = r["tags"] or ""
+                if q_str and (q_str not in title.lower() and q_str not in tags.lower()):
+                    continue
+                gifs.append({
+                    "id": r["id"],
+                    "title": title,
+                    "tags": [t.strip() for t in tags.split(",") if t.strip()],
+                    "tags_raw": tags,
+                    "url": f"/uploads/gifs/{r['filepath']}",
+                    "uploader_id": r["uploader_id"],
+                    "uploader_name": r["uploader_name"] or "LAN User",
+                    "favorited": bool(r["favorited"]),
+                    "created_at": r["created_at"],
+                })
+            return self.send_json({"gifs": gifs})
+        finally:
+            conn.close()
+
+    def _handle_upload_gif(self, user):
+        raw, ext, _, _, meta, err = self._read_media_upload(VALID_GIF_EXTS, 15 * 1024 * 1024)
+        if err:
+            return self.send_text_error(400, err)
+        title = (meta.get("title") or os.path.splitext(meta.get("filename") or "")[0] or "LAN GIF").strip()[:64]
+        tags_raw = (meta.get("tags") or "").strip()[:200]
+        fname, url = self._save_to_upload_subdir("gifs", raw, ext)
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                c = conn.cursor()
+                c.execute("""
+                    INSERT INTO gif_vault (title, tags, filepath, uploader_id, created_at)
+                    VALUES (?, ?, ?, ?, ?)
+                """, (title, tags_raw, fname, user["id"], time.time()))
+                gid = c.lastrowid
+                conn.commit()
+            finally:
+                conn.close()
+        gif_obj = {
+            "id": gid, "title": title,
+            "tags": [t.strip() for t in tags_raw.split(",") if t.strip()],
+            "tags_raw": tags_raw, "url": url,
+            "uploader_id": user["id"], "uploader_name": user["display_name"],
+            "favorited": False, "created_at": time.time(),
+        }
+        broadcast_event("gif_vault_updated", {"action": "add", "gif": gif_obj})
+        return self.send_json({"success": True, "gif": gif_obj})
+
+    def _handle_toggle_gif_favorite(self, user, gif_id: int):
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                c = conn.cursor()
+                c.execute("SELECT id FROM gif_vault WHERE id = ?", (gif_id,))
+                if not c.fetchone():
+                    return self.send_text_error(404, "GIF not found")
+                c.execute("SELECT 1 FROM gif_favorites WHERE user_id = ? AND gif_id = ?", (user["id"], gif_id))
+                if c.fetchone():
+                    c.execute("DELETE FROM gif_favorites WHERE user_id = ? AND gif_id = ?", (user["id"], gif_id))
+                    favorited = False
+                else:
+                    c.execute("INSERT INTO gif_favorites (user_id, gif_id, created_at) VALUES (?, ?, ?)", (user["id"], gif_id, time.time()))
+                    favorited = True
+                conn.commit()
+            finally:
+                conn.close()
+        return self.send_json({"success": True, "gif_id": gif_id, "favorited": favorited})
+
+    def _handle_favorite_gif_by_url(self, user, data):
+        url = (data.get("url") or "").strip()
+        if not url.startswith("/uploads/gifs/"):
+            return self.send_text_error(400, "Only Localcord GIF Vault URLs can be favorited")
+        fname = url.split("/")[-1]
+        conn = get_db()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT id FROM gif_vault WHERE filepath = ?", (fname,))
+            row = c.fetchone()
+        finally:
+            conn.close()
+        if not row:
+            return self.send_text_error(404, "GIF not found in vault")
+        return self._handle_toggle_gif_favorite(user, row["id"])
+
+    def _handle_delete_gif(self, user, gif_id: int):
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                c = conn.cursor()
+                c.execute("SELECT uploader_id, filepath FROM gif_vault WHERE id = ?", (gif_id,))
+                row = c.fetchone()
+                if not row:
+                    return self.send_text_error(404, "GIF not found")
+                if row["uploader_id"] != user["id"]:
+                    c.execute("SELECT 1 FROM servers WHERE owner_id = ? LIMIT 1", (user["id"],))
+                    if not c.fetchone():
+                        return self.send_text_error(403, "Only the uploader or a server admin can delete this GIF")
+                c.execute("DELETE FROM gif_vault WHERE id = ?", (gif_id,))
+                conn.commit()
+                _safe_remove_upload_url(f"/uploads/gifs/{row['filepath']}")
+            finally:
+                conn.close()
+        broadcast_event("gif_vault_updated", {"action": "delete", "gif_id": gif_id})
+        return self.send_json({"success": True})
+
+    # --- Local Soundboard ---
+    def _handle_list_soundboard(self, user, srv_id: int):
+        conn = get_db()
+        try:
+            if not get_user_server_role(conn, srv_id, user["id"]):
+                return self.send_text_error(403, "Forbidden")
+            c = conn.cursor()
+            c.execute("SELECT * FROM server_soundboard WHERE server_id = ? ORDER BY created_at DESC", (srv_id,))
+            clips = [{
+                "id": r["id"], "server_id": r["server_id"], "name": r["name"],
+                "emoji": r["emoji"] or "", "url": f"/uploads/soundboard/{r['filepath']}",
+                "duration_ms": r["duration_ms"] or 0, "uploader_id": r["uploader_id"],
+                "created_at": r["created_at"],
+            } for r in c.fetchall()]
+            return self.send_json({"clips": clips})
+        finally:
+            conn.close()
+
+    def _handle_upload_soundboard(self, user, srv_id: int):
+        raw, ext, _, _, meta, err = self._read_media_upload(VALID_AUDIO_EXTS, 5 * 1024 * 1024)
+        if err:
+            return self.send_text_error(400, err)
+        name = (meta.get("name") or os.path.splitext(meta.get("filename") or "")[0] or "Sound Clip").strip()[:36]
+        emoji = (meta.get("emoji") or "").strip()[:16]
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                if not get_user_server_role(conn, srv_id, user["id"]):
+                    return self.send_text_error(403, "Join the server to add soundboard clips")
+                fname, url = self._save_to_upload_subdir("soundboard", raw, ext)
+                c = conn.cursor()
+                c.execute("""
+                    INSERT INTO server_soundboard (server_id, name, emoji, filepath, duration_ms, uploader_id, created_at)
+                    VALUES (?, ?, ?, ?, 0, ?, ?)
+                """, (srv_id, name, emoji, fname, user["id"], time.time()))
+                cid = c.lastrowid
+                conn.commit()
+                clip = {
+                    "id": cid, "server_id": srv_id, "name": name, "emoji": emoji,
+                    "url": url, "duration_ms": 0, "uploader_id": user["id"],
+                }
+                c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
+                targets = [r["user_id"] for r in c.fetchall()]
+            finally:
+                conn.close()
+        broadcast_event("server_soundboard_updated", {"server_id": srv_id, "action": "add", "clip": clip}, targets)
+        return self.send_json({"success": True, "clip": clip})
+
+    def _handle_delete_soundboard(self, user, srv_id: int, clip_id: int):
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                role = get_user_server_role(conn, srv_id, user["id"])
+                c = conn.cursor()
+                c.execute("SELECT uploader_id, filepath FROM server_soundboard WHERE id = ? AND server_id = ?", (clip_id, srv_id))
+                row = c.fetchone()
+                if not row:
+                    return self.send_text_error(404, "Sound clip not found")
+                if row["uploader_id"] != user["id"] and role not in ("admin", "mod"):
+                    return self.send_text_error(403, "Only Admins, Mods, or the uploader can delete this clip")
+                c.execute("DELETE FROM server_soundboard WHERE id = ?", (clip_id,))
+                conn.commit()
+                _safe_remove_upload_url(f"/uploads/soundboard/{row['filepath']}")
+                c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
+                targets = [r["user_id"] for r in c.fetchall()]
+            finally:
+                conn.close()
+        broadcast_event("server_soundboard_updated", {"server_id": srv_id, "action": "delete", "clip_id": clip_id}, targets)
+        return self.send_json({"success": True})
+
+    def _handle_play_soundboard(self, user, data):
+        try:
+            clip_id = int(data.get("clip_id"))
+            channel_id = int(data.get("channel_id"))
+        except (TypeError, ValueError):
+            return self.send_text_error(400, "clip_id and channel_id required")
+        conn = get_db()
+        try:
+            if not user_can_access_channel(conn, user["id"], channel_id):
+                return self.send_text_error(403, "Forbidden")
+            c = conn.cursor()
+            c.execute("SELECT * FROM server_soundboard WHERE id = ?", (clip_id,))
+            clip = c.fetchone()
+            if not clip:
+                return self.send_text_error(404, "Sound clip not found")
+            if not get_user_server_role(conn, clip["server_id"], user["id"]):
+                return self.send_text_error(403, "Forbidden soundboard clip")
+            _, targets = get_channel_participants(conn, channel_id)
+        finally:
+            conn.close()
+        payload = {
+            "channel_id": channel_id,
+            "clip_id": clip["id"],
+            "name": clip["name"],
+            "emoji": clip["emoji"] or "",
+            "url": f"/uploads/soundboard/{clip['filepath']}",
+            "triggered_by": user["display_name"],
+            "user_id": user["id"],
+        }
+        broadcast_event("soundboard_play", payload, targets)
+        return self.send_json({"success": True, "event": payload})
+
+    # -----------------------------------------------------------------------
     # Static & HTTP 206 On-the-Fly Decrypted Range Streaming Helpers
     # -----------------------------------------------------------------------
     def serve_static(self, filename: str, content_type: str):
-        base_root = os.path.realpath(BASE_DIR)
-        candidates = [filename] if filename.startswith(".") else [f".{filename}", filename]
+        base_name = filename.lstrip(".")
+        search_roots = [
+            (MAIN_DIR, os.path.realpath(MAIN_DIR)),
+            (BASE_DIR, os.path.realpath(BASE_DIR)),
+        ]
         resolved = None
-        for cand in candidates:
-            cand_path = os.path.realpath(os.path.join(BASE_DIR, cand))
-            if cand_path.startswith(base_root + os.sep) and os.path.isfile(cand_path):
-                resolved = cand_path
+        for root_dir, root_real in search_roots:
+            for cand in (f".{base_name}", base_name):
+                cand_path = os.path.realpath(os.path.join(root_dir, cand))
+                if cand_path.startswith(root_real + os.sep) and os.path.isfile(cand_path):
+                    resolved = cand_path
+                    break
+            if resolved:
                 break
         if not resolved:
             return self.send_text_error(404, "Asset not found")
@@ -2675,6 +4063,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
 
                 self.send_response(206)
                 self.send_header("Content-Type", content_type)
+                self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
                 self.send_header("Content-Length", str(chunk_len))
@@ -2687,6 +4076,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
 
         self.send_response(200)
         self.send_header("Content-Type", content_type)
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(file_size))
         self.send_header("Content-Disposition", f'{disp_type}; filename="{safe_disp}"')
@@ -2738,7 +4128,8 @@ def run():
     print(f"  Local URL:   {scheme}://127.0.0.1:{PORT}")
     print(f"  Wi-Fi LAN:   {scheme}://{lan_ip}:{PORT}")
     print("  Files:       Unlimited Size · Low-CPU SHAKE-256 Encrypted")
-    print(f"  Data Folder: {BASE_DIR}")
+    print(f"  Base Dir:    {BASE_DIR}")
+    print(f"  Main Folder: {MAIN_DIR}")
     print("=" * 64)
     try:
         httpd.serve_forever()
