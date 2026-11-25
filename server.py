@@ -23,6 +23,7 @@ import queue
 import random
 import re
 import secrets
+import select
 import shutil
 import socket
 import socketserver
@@ -166,6 +167,10 @@ MASTER_KEY = _load_or_create_master_key()
 DB_WRITE_LOCK = threading.Lock()
 SSE_CLIENTS = {}  # user_id -> set[queue.Queue]
 SSE_LOCK = threading.Lock()
+USER_LAST_SEEN = {}  # user_id -> float timestamp of latest live heartbeat/activity
+USER_OFFLINE_TIMERS = {}  # user_id -> threading.Timer
+USER_BROADCAST_STATUS = {}  # user_id -> last broadcasted effective status
+PRESENCE_PING_TTL = 25.0
 
 # Ultra-lightweight in-memory WebRTC P2P room registry (zero media relayed through iPad!)
 # channel_id (int) -> { user_id (int): { id, display_name, username, avatar_color, muted, video } }
@@ -298,6 +303,148 @@ def broadcast_event(event_type: str, data: dict, target_user_ids=None):
                         q.put_nowait(payload)
                     except queue.Full:
                         pass
+
+
+def is_user_live(user_id) -> bool:
+    if user_id is None:
+        return False
+    try:
+        uid = int(user_id)
+    except (TypeError, ValueError):
+        return False
+    now = time.time()
+    with SSE_LOCK:
+        if SSE_CLIENTS.get(uid):
+            return True
+        last_seen = USER_LAST_SEEN.get(uid, 0.0)
+        return (now - last_seen) < PRESENCE_PING_TTL
+
+
+def effective_user_status(user_id, preferred_status: str = "online") -> str:
+    pref = preferred_status if preferred_status in ("online", "idle", "dnd", "offline") else "online"
+    if pref == "offline":
+        return "offline"
+    return pref if is_user_live(user_id) else "offline"
+
+
+def _get_user_preferred_status_db(user_id: int) -> str:
+    conn = get_db()
+    try:
+        c = conn.cursor()
+        c.execute("SELECT status FROM users WHERE id = ?", (user_id,))
+        row = c.fetchone()
+        if not row:
+            return "online"
+        st = row["status"]
+        return st if st in ("online", "idle", "dnd", "offline") else "online"
+    except Exception:
+        return "online"
+    finally:
+        conn.close()
+
+
+def touch_user_presence(user_id: int, preferred_status: str = None, broadcast_if_changed: bool = True) -> str:
+    uid = int(user_id)
+    if preferred_status is None:
+        preferred_status = _get_user_preferred_status_db(uid)
+    pref = preferred_status if preferred_status in ("online", "idle", "dnd", "offline") else "online"
+    eff = "offline" if pref == "offline" else pref
+    should_broadcast = False
+    with SSE_LOCK:
+        timer = USER_OFFLINE_TIMERS.pop(uid, None)
+        if timer:
+            timer.cancel()
+        USER_LAST_SEEN[uid] = time.time()
+        prev = USER_BROADCAST_STATUS.get(uid)
+        if prev != eff:
+            USER_BROADCAST_STATUS[uid] = eff
+            if broadcast_if_changed:
+                should_broadcast = True
+    if should_broadcast:
+        broadcast_event("presence_update", {"user_id": uid, "status": eff})
+    return eff
+
+
+def _finalize_user_offline(user_id: int):
+    uid = int(user_id)
+    should_broadcast = False
+    with SSE_LOCK:
+        USER_OFFLINE_TIMERS.pop(uid, None)
+        if SSE_CLIENTS.get(uid):
+            # User reconnected during grace window; stay online
+            return
+        USER_LAST_SEEN.pop(uid, None)
+        prev = USER_BROADCAST_STATUS.get(uid)
+        if prev != "offline":
+            USER_BROADCAST_STATUS[uid] = "offline"
+            should_broadcast = True
+    if should_broadcast:
+        broadcast_event("presence_update", {"user_id": uid, "status": "offline"})
+
+
+def schedule_user_offline(user_id: int, delay: float = 3.0):
+    uid = int(user_id)
+    with SSE_LOCK:
+        if SSE_CLIENTS.get(uid):
+            return
+        old = USER_OFFLINE_TIMERS.pop(uid, None)
+        if old:
+            old.cancel()
+        t = threading.Timer(delay, _finalize_user_offline, args=(uid,))
+        t.daemon = True
+        USER_OFFLINE_TIMERS[uid] = t
+        t.start()
+
+
+def force_user_offline(user_id: int, close_sse: bool = False):
+    uid = int(user_id)
+    should_broadcast = False
+    with SSE_LOCK:
+        old = USER_OFFLINE_TIMERS.pop(uid, None)
+        if old:
+            old.cancel()
+        USER_LAST_SEEN.pop(uid, None)
+        if close_sse and uid in SSE_CLIENTS:
+            for q in list(SSE_CLIENTS.get(uid, ())):
+                try:
+                    q.put_nowait(None)
+                except queue.Full:
+                    pass
+            SSE_CLIENTS.pop(uid, None)
+        if not SSE_CLIENTS.get(uid):
+            prev = USER_BROADCAST_STATUS.get(uid)
+            if prev != "offline":
+                USER_BROADCAST_STATUS[uid] = "offline"
+                should_broadcast = True
+    if close_sse:
+        cleanup_user_rtc_rooms(uid)
+    if should_broadcast:
+        broadcast_event("presence_update", {"user_id": uid, "status": "offline"})
+
+
+def _presence_reaper_loop():
+    while True:
+        time.sleep(8.0)
+        now = time.time()
+        expired = []
+        with SSE_LOCK:
+            for uid, last_seen in list(USER_LAST_SEEN.items()):
+                if SSE_CLIENTS.get(uid):
+                    continue
+                if (now - last_seen) >= PRESENCE_PING_TTL:
+                    USER_LAST_SEEN.pop(uid, None)
+                    timer = USER_OFFLINE_TIMERS.pop(uid, None)
+                    if timer:
+                        timer.cancel()
+                    if USER_BROADCAST_STATUS.get(uid) != "offline":
+                        USER_BROADCAST_STATUS[uid] = "offline"
+                        expired.append(uid)
+        for uid in expired:
+            broadcast_event("presence_update", {"user_id": uid, "status": "offline"})
+
+
+_PRESENCE_REAPER_THREAD = threading.Thread(target=_presence_reaper_loop, daemon=True)
+_PRESENCE_REAPER_THREAD.start()
 
 
 def get_lan_ip() -> str:
@@ -796,6 +943,10 @@ def public_user_dict(row) -> dict:
     d.pop("salt", None)
     if not d.get("display_name"):
         d["display_name"] = d.get("username", "User")
+    pref_status = d.get("status") if d.get("status") in ("online", "idle", "dnd", "offline") else "online"
+    d["preferred_status"] = pref_status
+    if d.get("id") is not None:
+        d["status"] = effective_user_status(d["id"], pref_status)
     # Parse JSON cosmetic fields cleanly for frontend consumption
     raw_badges = d.get("badges")
     if isinstance(raw_badges, str):
@@ -914,6 +1065,12 @@ def wipe_all_server_data():
     """Factory reset preset: deletes all stored channel attachments, database files, and master key, then reinitializes cleanly."""
     global MASTER_KEY
     broadcast_event("server_wiped", {"message": "All Localcord files and databases have been wiped."})
+    with SSE_LOCK:
+        for t in USER_OFFLINE_TIMERS.values():
+            t.cancel()
+        USER_OFFLINE_TIMERS.clear()
+        USER_LAST_SEEN.clear()
+        USER_BROADCAST_STATUS.clear()
     with RTC_LOCK:
         RTC_ROOMS.clear()
     with DB_WRITE_LOCK:
@@ -1016,6 +1173,8 @@ def hydrate_messages(conn, rows, channel_id: int):
         m["content"] = decrypt_message(f"ch:{channel_id}", m["content"])
         if not m.get("display_name"):
             m["display_name"] = m.get("username", "User")
+        if "user_status" in m:
+            m["user_status"] = effective_user_status(m.get("user_id"), m.get("user_status"))
         raw_badges = m.get("badges")
         if isinstance(raw_badges, str):
             try:
@@ -1247,6 +1406,8 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         if path == "/api/me":
             user = self.get_current_user()
             if user:
+                eff = touch_user_presence(user["id"], user.get("preferred_status"), broadcast_if_changed=True)
+                user["status"] = eff
                 return self.send_json({"authenticated": True, "user": user})
             return self.send_json({"authenticated": False}, status=401)
 
@@ -1264,17 +1425,57 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             uid = user["id"]
             with SSE_LOCK:
                 SSE_CLIENTS.setdefault(uid, set()).add(q)
+                timer = USER_OFFLINE_TIMERS.pop(uid, None)
+                if timer:
+                    timer.cancel()
+                USER_LAST_SEEN[uid] = time.time()
+            touch_user_presence(uid, user.get("preferred_status"), broadcast_if_changed=True)
+
+            def _peer_closed() -> bool:
+                try:
+                    sock = self.connection
+                    if sock is None:
+                        return True
+                    r, _, _ = select.select([sock], [], [], 0)
+                    if not r:
+                        return False
+                    if isinstance(sock, ssl.SSLSocket):
+                        return False
+                    peek = sock.recv(1, socket.MSG_PEEK)
+                    return len(peek) == 0
+                except (ConnectionError, OSError):
+                    return True
+                except Exception:
+                    return False
+
             try:
                 self.wfile.write(b": connected\n\n")
                 self.wfile.flush()
+                last_hb = time.time()
                 while True:
+                    if _peer_closed():
+                        break
                     try:
-                        msg = q.get(timeout=15)
+                        msg = q.get(timeout=2.0)
+                        if msg is None:
+                            break
+                        if _peer_closed():
+                            break
                         self.wfile.write(msg.encode("utf-8"))
                         self.wfile.flush()
+                        last_hb = time.time()
+                        with SSE_LOCK:
+                            USER_LAST_SEEN[uid] = last_hb
                     except queue.Empty:
-                        self.wfile.write(b": heartbeat\n\n")
-                        self.wfile.flush()
+                        if _peer_closed():
+                            break
+                        now_ts = time.time()
+                        if now_ts - last_hb >= 8.0:
+                            self.wfile.write(b": heartbeat\n\n")
+                            self.wfile.flush()
+                            last_hb = now_ts
+                            with SSE_LOCK:
+                                USER_LAST_SEEN[uid] = now_ts
             except Exception:
                 pass
             finally:
@@ -1287,6 +1488,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                             del SSE_CLIENTS[uid]
                 if remaining_sessions == 0:
                     cleanup_user_rtc_rooms(uid)
+                    schedule_user_offline(uid, delay=2.5)
             return
 
         user = self.get_current_user()
@@ -1435,7 +1637,11 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     WHERE r.server_id = ? AND r.status = 'pending'
                     ORDER BY r.created_at ASC
                 """, (server_id,))
-                join_reqs = [dict(r) for r in c.fetchall()]
+                join_reqs = []
+                for r in c.fetchall():
+                    jr = dict(r)
+                    jr["user_status"] = effective_user_status(jr["user_id"], jr.get("user_status"))
+                    join_reqs.append(jr)
                 c.execute("""
                     SELECT r.server_id, r.user_id, r.channel_id, r.call_type, r.status, r.created_at,
                            u.display_name, u.username, u.discriminator, u.avatar_color, u.avatar_url, u.status as user_status
@@ -1444,7 +1650,11 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     WHERE r.server_id = ? AND r.status = 'pending'
                     ORDER BY r.created_at ASC
                 """, (server_id,))
-                call_reqs = [dict(r) for r in c.fetchall()]
+                call_reqs = []
+                for r in c.fetchall():
+                    cr = dict(r)
+                    cr["user_status"] = effective_user_status(cr["user_id"], cr.get("user_status"))
+                    call_reqs.append(cr)
                 return self.send_json({"requests": join_reqs, "call_requests": call_reqs})
             finally:
                 conn.close()
@@ -1573,6 +1783,9 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         return self.send_text_error(404, "Endpoint not found")
 
     def _handle_bootstrap(self, user):
+        eff = touch_user_presence(user["id"], user.get("preferred_status"), broadcast_if_changed=True)
+        user = dict(user)
+        user["status"] = eff
         conn = get_db()
         try:
             c = conn.cursor()
@@ -1674,6 +1887,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 d = dict(r)
                 if not d.get("peer_display_name"):
                     d["peer_display_name"] = d["peer_username"]
+                d["peer_status"] = effective_user_status(d["peer_id"], d.get("peer_status"))
                 dms.append(d)
 
             c.execute("""
@@ -1818,6 +2032,10 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
 
         if path == "/api/profile":
             return self._handle_profile_update(user, data)
+        if path == "/api/presence/ping":
+            return self._handle_presence_ping(user)
+        if path == "/api/presence/offline":
+            return self._handle_presence_offline(user)
         if path == "/api/gifs/favorite-by-url":
             return self._handle_favorite_gif_by_url(user, data)
         if path.startswith("/api/gifs/") and path.endswith("/favorite"):
@@ -2215,6 +2433,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 token = secrets.token_hex(32)
                 c.execute("INSERT INTO sessions (session_token, user_id, expires_at) VALUES (?, ?, ?)", (token, uid, time.time() + 86400 * 14))
                 conn.commit()
+                touch_user_presence(uid, "online", broadcast_if_changed=False)
                 c.execute("SELECT * FROM users WHERE id = ?", (uid,))
                 user_obj = public_user_dict(c.fetchone())
             except sqlite3.IntegrityError:
@@ -2223,7 +2442,16 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 conn.close()
 
         cookie_hdr = f"session_token={token}; Path=/; HttpOnly; Max-Age=1209600; SameSite=Lax"
-        broadcast_event("presence_update", {"user_id": uid, "display_name": display_name, "status": "online", "custom_status": ""})
+        broadcast_event("presence_update", {
+            "user_id": uid,
+            "display_name": display_name,
+            "username": username,
+            "discriminator": discrim,
+            "avatar_color": avatar_color,
+            "banner_color": avatar_color,
+            "status": "online",
+            "custom_status": "",
+        })
         return self.send_json({"success": True, "user": user_obj}, extra_headers=[("Set-Cookie", cookie_hdr)])
 
     def _handle_login(self, data):
@@ -2253,7 +2481,9 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             row = c.fetchone()
             if not row or not verify_password(password, row["password_hash"], row["salt"]):
                 return self.send_text_error(401, "Invalid username or password")
+            eff = touch_user_presence(row["id"], row["status"], broadcast_if_changed=True)
             user_obj = public_user_dict(row)
+            user_obj["status"] = eff
         finally:
             conn.close()
 
@@ -2270,6 +2500,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         return self.send_json({"success": True, "user": user_obj}, extra_headers=[("Set-Cookie", cookie_hdr)])
 
     def _handle_logout(self):
+        logged_out_uid = None
         cookie_header = self.headers.get("Cookie")
         if cookie_header:
             cookie = SimpleCookie()
@@ -2280,13 +2511,56 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     with DB_WRITE_LOCK:
                         conn = get_db()
                         try:
+                            c = conn.cursor()
+                            c.execute("SELECT user_id FROM sessions WHERE session_token = ?", (tok,))
+                            srow = c.fetchone()
+                            if srow:
+                                logged_out_uid = srow["user_id"]
                             conn.execute("DELETE FROM sessions WHERE session_token = ?", (tok,))
                             conn.commit()
                         finally:
                             conn.close()
             except Exception:
                 pass
+        if logged_out_uid is not None:
+            force_user_offline(logged_out_uid, close_sse=True)
         return self.send_json({"success": True}, extra_headers=[("Set-Cookie", "session_token=; Path=/; HttpOnly; Max-Age=0; SameSite=Lax")])
+
+    def _handle_presence_ping(self, user):
+        eff = touch_user_presence(user["id"], user.get("preferred_status"), broadcast_if_changed=True)
+        conn = get_db()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT id, status FROM users")
+            statuses = {
+                str(r["id"]): effective_user_status(r["id"], r["status"])
+                for r in c.fetchall()
+            }
+        finally:
+            conn.close()
+        return self.send_json({"ok": True, "self_status": eff, "statuses": statuses})
+
+    def _handle_presence_offline(self, user):
+        uid = user["id"]
+        def _probe():
+            with SSE_LOCK:
+                for q in list(SSE_CLIENTS.get(uid, ())):
+                    try:
+                        q.put_nowait(": ping\n\n")
+                    except queue.Full:
+                        pass
+        with SSE_LOCK:
+            has_sse = bool(SSE_CLIENTS.get(uid))
+            if not has_sse:
+                USER_LAST_SEEN.pop(uid, None)
+        if has_sse:
+            _probe()
+            t = threading.Timer(0.35, _probe)
+            t.daemon = True
+            t.start()
+        else:
+            schedule_user_offline(uid, delay=1.5)
+        return self.send_json({"ok": True})
 
     def _handle_profile_update(self, user, data):
         display_name = (data.get("display_name") if "display_name" in data else user.get("display_name", user["username"])).strip()[:32]
@@ -2376,10 +2650,12 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             finally:
                 conn.close()
 
+        eff_status = touch_user_presence(user["id"], status, broadcast_if_changed=False)
+        updated_user["status"] = eff_status
         broadcast_event("presence_update", {
             "user_id": user["id"],
             "display_name": display_name,
-            "status": status,
+            "status": eff_status,
             "custom_status": custom_status,
             "custom_status_emoji": custom_status_emoji,
             "pronouns": pronouns,
@@ -2782,7 +3058,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     "peer_discriminator": peer["discriminator"],
                     "peer_avatar_color": peer["avatar_color"],
                     "peer_banner_color": peer["banner_color"],
-                    "peer_status": peer["status"],
+                    "peer_status": effective_user_status(peer["id"], peer["status"]),
                     "peer_custom_status": peer["custom_status"],
                     "peer_bio": peer["bio"],
                 }
