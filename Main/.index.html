@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Localcord — Offline LAN Chat, Voice &amp; Video</title>
-  <meta name="description" content="Localcord: Private offline LAN Discord alternative with encrypted channel chat, role-based server access, and zero-server-load P2P WebRTC audio and video calls." />
-  <meta property="og:title" content="Localcord — Offline LAN Chat, Voice &amp; Video" />
-  <meta property="og:description" content="Private offline LAN Discord alternative with encrypted channel chat, role-based server access, and zero-server-load P2P WebRTC audio and video calls." />
+  <title>NetPyS — Offline LAN Chat, Voice &amp; Video</title>
+  <meta name="description" content="NetPyS: Private offline LAN messaging platform with Material You dynamic themes, encrypted channel chat, role-based server access, and direct P2P WebRTC audio and video calls." />
+  <meta property="og:title" content="NetPyS — Offline LAN Chat, Voice &amp; Video" />
+  <meta property="og:description" content="Private offline LAN messaging platform with Material You dynamic themes, encrypted channel chat, and direct P2P WebRTC audio and video calls." />
   <meta property="og:type" content="website" />
   <link rel="stylesheet" href="./.style.css" />
 </head>
@@ -16,9 +16,9 @@
        =================================================================== -->
   <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true">
     <defs>
-      <!-- Localcord / Home Chat Brand Mark -->
+      <!-- NetPyS Unique Geometric Network-Node & Pulse Brand Mark -->
       <symbol id="icon-home" viewBox="0 0 24 24">
-        <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M19.73 4.87a18.2 18.2 0 0 0-4.6-1.44c-.21.4-.4.8-.58 1.21-1.69-.25-3.4-.25-5.1 0-.18-.41-.37-.82-.59-1.2-1.6.27-3.14.75-4.6 1.43A19.04 19.04 0 0 0 .96 17.7a18.43 18.43 0 0 0 5.63 2.87c.46-.62.86-1.28 1.2-1.98-.65-.25-1.29-.55-1.9-.92.17-.12.32-.24.47-.37 3.58 1.7 7.7 1.7 11.28 0l.46.37c-.6.36-1.25.67-1.9.92.35.7.75 1.35 1.2 1.98 2.03-.63 3.94-1.6 5.64-2.87.47-4.87-.78-9.09-3.3-12.83ZM8.3 15.12c-1.1 0-2-1.02-2-2.27 0-1.24.88-2.26 2-2.26s2.02 1.02 2 2.26c0 1.25-.89 2.27-2 2.27Zm7.4 0c-1.1 0-2-1.02-2-2.27 0-1.24.88-2.26 2-2.26s2.02 1.02 2 2.26c0 1.25-.88 2.27-2 2.27Z"/>
+        <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M12 2.2c.68 0 1.35.18 1.94.52l5.66 3.27A3.88 3.88 0 0 1 21.54 9.35v5.3a3.88 3.88 0 0 1-1.94 3.36l-5.66 3.27a3.88 3.88 0 0 1-3.88 0L4.4 18.01a3.88 3.88 0 0 1-1.94-3.36v-5.3A3.88 3.88 0 0 1 4.4 5.99l5.66-3.27c.59-.34 1.26-.52 1.94-.52Zm-3.65 5.4a1.6 1.6 0 0 0-1.6 1.6v5.6a1.35 1.35 0 1 0 2.7 0v-2.75l4.26 4.08a1.6 1.6 0 0 0 2.71-1.15V9.2a1.35 1.35 0 1 0-2.7 0v2.75L9.46 7.87A1.6 1.6 0 0 0 8.35 7.6Z"/>
       </symbol>
 
       <!-- Plus -->
@@ -422,18 +422,22 @@
        =================================================================== -->
   <section id="auth-screen" class="auth-screen hidden">
     <div class="auth-backdrop-mesh"></div>
+    <button id="btn-auth-theme" class="auth-theme-fab js-open-theme-sheet" type="button" title="Theme" aria-label="Theme">
+      <svg width="18" height="18"><use href="#icon-palette"/></svg>
+      <span>Theme</span>
+    </button>
     <div id="auth-card" class="auth-card">
       <div class="auth-brand">
         <div class="auth-brand-icon">
           <svg width="28" height="28"><use href="#icon-home"/></svg>
         </div>
-        <h1>Localcord</h1>
+        <h1>NetPyS</h1>
         <p>Zero-internet Wi-Fi servers, encrypted chat &amp; direct P2P voice/video</p>
       </div>
 
       <div id="auth-offline-notice" class="auth-offline-notice hidden">
         <svg width="16" height="16"><use href="#icon-sparkle"/></svg>
-        <span>No Python LAN server detected on this host. Launch <strong>UI Demo Mode</strong> to test every Localcord feature offline.</span>
+        <span>No Python LAN server detected on this host. Launch <strong>UI Demo Mode</strong> to test every NetPyS feature offline.</span>
       </div>
 
       <div class="auth-tabs" role="tablist">
@@ -463,7 +467,7 @@
 
         <div id="login-error" class="auth-error hidden"></div>
 
-        <button id="login-submit" type="submit" class="btn-primary">Sign In to Localcord</button>
+        <button id="login-submit" type="submit" class="btn-primary">Sign In to NetPyS</button>
       </form>
 
       <!-- 3-COLUMN REGISTER FORM -->
@@ -480,7 +484,6 @@
               <input id="reg-display-name" type="text" placeholder="e.g. Alex Rivera" minlength="2" maxlength="32" required />
             </div>
             <div class="reg-identity-preview">
-              <div id="reg-preview-avatar" class="avatar-circle reg-preview-circle">LC</div>
               <div class="reg-preview-meta">
                 <strong id="reg-preview-display">Your Name</strong>
                 <span id="reg-preview-handle">@username</span>
@@ -534,7 +537,7 @@
 
         <div id="register-error" class="auth-error hidden"></div>
 
-        <button id="register-submit" type="submit" class="btn-primary">Create Localcord Account</button>
+        <button id="register-submit" type="submit" class="btn-primary">Create NetPyS Account</button>
       </form>
 
       <div class="auth-divider"><span>or preview interface offline</span></div>
@@ -588,7 +591,7 @@
         <div id="sidebar-banner-bg" class="sidebar-banner-bg"></div>
         <div class="sidebar-banner-scrim"></div>
         <header id="sidebar-header" class="sidebar-header">
-          <span id="sidebar-title" class="sidebar-title">Localcord</span>
+          <span id="sidebar-title" class="sidebar-title">NetPyS</span>
           <svg id="sidebar-chevron" class="sidebar-chevron hidden" width="18" height="18"><use href="#icon-chevron"/></svg>
         </header>
       </div>
@@ -658,7 +661,7 @@
       <div class="user-dock">
         <button id="user-dock-profile" class="user-dock-profile" type="button" title="Edit Profile &amp; Status">
           <div id="dock-avatar-slot" class="avatar-wrap size-32">
-            <div id="dock-avatar" class="avatar-circle">LC</div>
+            <div id="dock-avatar" class="avatar-circle">NP</div>
             <span id="dock-status-badge" class="status-svg-badge cutout-dock"></span>
           </div>
           <div class="user-dock-meta">
@@ -667,6 +670,9 @@
           </div>
         </button>
         <div class="user-dock-actions">
+          <button id="btn-quick-theme" class="dock-icon-btn" type="button" title="Material You Theme Colors" aria-label="Customize Theme Colors">
+            <svg width="18" height="18"><use href="#icon-palette"/></svg>
+          </button>
           <button id="btn-toggle-sound" class="dock-icon-btn" type="button" title="Toggle Notification Sounds" aria-label="Toggle Notification Sounds">
             <svg id="sound-icon" width="18" height="18"><use href="#icon-speaker"/></svg>
           </button>
@@ -684,7 +690,7 @@
         <div class="demo-strip-left">
           <svg width="15" height="15"><use href="#icon-sparkle"/></svg>
           <span class="demo-strip-text">
-            <strong>Localcord UI Demo</strong><span class="demo-strip-detail"> — Zero network requests. Test 3-col register, Admin/Mod approvals, P2P calls &amp; private channel files.</span>
+            <strong>NetPyS UI Demo</strong><span class="demo-strip-detail"> — Zero network requests. Test 3-col register, Admin/Mod approvals, P2P calls &amp; Material You themes.</span>
           </span>
         </div>
         <div class="demo-strip-actions">
@@ -727,6 +733,9 @@
             </button>
             <button id="btn-toggle-members" class="header-icon-btn active" type="button" title="Toggle Member List" aria-label="Toggle Member List">
               <svg width="19" height="19"><use href="#icon-members"/></svg>
+            </button>
+            <button id="btn-stage-theme" class="header-icon-btn js-open-theme-sheet" type="button" title="Universal Colors &amp; AMOLED Black" aria-label="Universal Colors and AMOLED Black">
+              <svg width="18" height="18"><use href="#icon-palette"/></svg>
             </button>
             <div class="header-search-box">
               <input id="channel-search-input" type="text" placeholder="Search" aria-label="Search messages" />
@@ -832,7 +841,7 @@
         <div class="composer-area">
           <!-- Slash Command Autocomplete Palette -->
           <div id="slash-palette" class="slash-palette hidden">
-            <div class="palette-header">Localcord Slash Commands</div>
+            <div class="palette-header">NetPyS Slash Commands</div>
             <button class="palette-item" type="button" data-cmd="/poll Question? | Option A | Option B">
               <span class="palette-cmd">/poll</span>
               <span class="palette-desc">Create an interactive live vote poll</span>
@@ -911,6 +920,11 @@
               <button class="friends-tab add-tab" data-ftab="add" type="button">Add Friend</button>
             </div>
           </div>
+          <div class="stage-header-actions">
+            <button class="header-icon-btn js-open-theme-sheet" type="button" title="Universal Colors &amp; AMOLED Black" aria-label="Universal Colors and AMOLED Black">
+              <svg width="18" height="18"><use href="#icon-palette"/></svg>
+            </button>
+          </div>
         </header>
         <div id="friends-body" class="stage-scroll-body"></div>
       </section>
@@ -934,7 +948,7 @@
         </header>
         <div class="stage-scroll-body">
           <div class="discover-hero">
-            <h3>All Localcord Servers on Your Wi-Fi</h3>
+            <h3>All NetPyS Servers on Your Wi-Fi</h3>
             <p>Browse every server created on this network. Open servers auto-join immediately; protected servers route join requests directly to their Admins &amp; Mods.</p>
             <div class="discover-invite-row">
               <input id="discover-invite-input" type="text" placeholder="Enter 6-character invite code..." maxlength="12" />
@@ -958,7 +972,7 @@
   <!-- Incoming P2P Call Banner -->
   <div id="incoming-call-banner" class="incoming-call-banner hidden" role="alertdialog" aria-label="Incoming Call">
     <div class="incoming-call-top">
-      <div id="incoming-call-avatar" class="avatar-circle size-40-circle">LC</div>
+      <div id="incoming-call-avatar" class="avatar-circle size-40-circle">NP</div>
       <div class="incoming-call-meta">
         <strong id="incoming-call-name">Caller</strong>
         <span id="incoming-call-type">Incoming P2P Audio Call...</span>
@@ -982,7 +996,7 @@
   <!-- Admin / Mod Real-Time Voice & Video Call Permission Request Banner -->
   <div id="call-perm-request-banner" class="incoming-call-banner call-perm-banner hidden" role="alertdialog" aria-label="Voice and Video Call Permission Request">
     <div class="incoming-call-top">
-      <div id="call-perm-req-avatar" class="avatar-circle size-40-circle">LC</div>
+      <div id="call-perm-req-avatar" class="avatar-circle size-40-circle">NP</div>
       <div class="incoming-call-meta">
         <strong id="call-perm-req-name">Member</strong>
         <span id="call-perm-req-desc">Requested Voice/Video Call permission</span>
@@ -1013,7 +1027,7 @@
       <div class="popout-top-row">
         <div id="popout-avatar-slot" class="popout-avatar-slot">
           <div class="avatar-wrap size-80">
-            <div id="popout-avatar" class="avatar-circle lg">LC</div>
+            <div id="popout-avatar" class="avatar-circle lg">NP</div>
             <span id="popout-status-badge" class="status-svg-badge lg cutout-popout"></span>
           </div>
         </div>
@@ -1109,7 +1123,7 @@
             <div id="full-prof-bio" class="popout-text msg-body">No bio set yet.</div>
           </div>
           <div class="popout-section">
-            <div class="popout-label">Localcord Member Since</div>
+            <div class="popout-label">NetPyS Member Since</div>
             <div id="full-prof-since" class="popout-text">—</div>
           </div>
           <div id="full-prof-roles-section" class="popout-section hidden">
@@ -1449,7 +1463,7 @@
         <!-- Tab 3: Directly Add LAN Users -->
         <div id="srv-panel-add-users" class="settings-panel hidden">
           <h2>Add LAN Users</h2>
-          <p class="modal-sub">Admins and Mods can grant immediate server membership to any registered Localcord user.</p>
+          <p class="modal-sub">Admins and Mods can grant immediate server membership to any registered NetPyS user.</p>
           <div id="srv-add-users-list" class="admin-list"></div>
         </div>
 
@@ -1564,7 +1578,7 @@
         <button class="settings-tab active" data-stab="profile" type="button">My Profile</button>
         <button class="settings-tab" data-stab="server-profiles" type="button">Server Profiles</button>
         <button class="settings-tab" data-stab="appearance" type="button">Appearance</button>
-        <button class="settings-tab" data-stab="runtime" type="button">Localcord Network</button>
+        <button class="settings-tab" data-stab="runtime" type="button">NetPyS Network</button>
         <div class="settings-nav-spacer"></div>
         <button id="btn-logout" class="settings-tab danger" type="button">
           <svg width="16" height="16"><use href="#icon-leave"/></svg>
@@ -1587,7 +1601,7 @@
             <div class="preview-body">
               <div id="settings-preview-avatar-slot" class="preview-avatar-slot">
                 <div class="avatar-wrap size-64">
-                  <div id="settings-preview-avatar" class="avatar-circle md">LC</div>
+                  <div id="settings-preview-avatar" class="avatar-circle md">NP</div>
                   <span id="settings-preview-status" class="status-svg-badge md cutout-popout"></span>
                 </div>
               </div>
@@ -1759,58 +1773,118 @@
           </div>
         </div>
 
-        <!-- Tab 3: Appearance & Theme Engine -->
+        <!-- Tab 3: Universal Material You Color Engine & AMOLED Black -->
         <div id="stab-panel-appearance" class="settings-panel hidden">
-          <h2>Appearance &amp; Theme Engine</h2>
-          <p class="modal-sub">All themes use pure local CSS variables with crisp contrast and zero external requests.</p>
+          <h2>Universal Colors &amp; AMOLED Black</h2>
+          <p class="modal-sub">Customize NetPyS with any color across the entire spectrum, choose a Material You color style, or enable true #000000 AMOLED Black — 100% offline.</p>
 
-          <h3 class="settings-subhead">Standard Themes</h3>
-          <div class="theme-grid" style="margin-bottom:16px;">
-            <button class="theme-card" data-theme-choice="dark" type="button">
-              <div class="theme-swatch swatch-dark">
-                <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
+          <!-- Live Material You Preview Card -->
+          <div id="m3-live-preview" class="m3-live-preview">
+            <div class="m3-preview-top">
+              <div class="m3-preview-brand">
+                <span class="m3-preview-fab"><svg width="18" height="18"><use href="#icon-home"/></svg></span>
+                <div>
+                  <strong>NetPyS Universal Theme</strong>
+                  <span id="m3-preview-caption">Material Dark · Seed #5B8C6E</span>
+                </div>
               </div>
-              <div class="theme-meta"><strong>Discord Dark</strong><span>Signature graphite &amp; blurple</span></div>
-            </button>
-            <button class="theme-card" data-theme-choice="amoled" type="button">
-              <div class="theme-swatch swatch-amoled">
-                <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
-              </div>
-              <div class="theme-meta"><strong>AMOLED Pitch Black</strong><span>True black OLED with crisp borders</span></div>
-            </button>
-            <button class="theme-card" data-theme-choice="light" type="button">
-              <div class="theme-swatch swatch-light">
-                <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
-              </div>
-              <div class="theme-meta"><strong>Light</strong><span>Clean high-contrast daylight mode</span></div>
-            </button>
+              <button id="btn-preview-notif" type="button" class="m3-preview-pill m3-preview-notif-btn">Preview Notification</button>
+            </div>
+            <div class="m3-preview-swatches">
+              <span class="m3-token-chip primary">Primary</span>
+              <span class="m3-token-chip container">Container</span>
+              <span class="m3-token-chip secondary">Tonal Nav</span>
+              <span class="m3-token-chip surface">Surface</span>
+            </div>
           </div>
 
-          <h3 class="settings-subhead">Nitro Gradient Themes</h3>
+          <h3 class="settings-subhead">Surface Mode &amp; AMOLED Black</h3>
+          <div class="m3-mode-segmented" role="radiogroup" aria-label="Surface Mode">
+            <button class="m3-mode-btn" data-theme-choice="dark" type="button">Material Dark</button>
+            <button class="m3-mode-btn" data-theme-choice="amoled" type="button">AMOLED Black</button>
+            <button class="m3-mode-btn" data-theme-choice="light" type="button">Material Light</button>
+          </div>
+
+          <label class="toggle-card amoled-toggle-card" for="appearance-amoled-toggle" style="margin-top:12px;">
+            <div class="toggle-card-info">
+              <strong>True AMOLED Pitch Black (#000000)</strong>
+              <span>Pure OLED zero-light black canvas across rails, sidebars, chats, headers, and modals paired with your universal accent color.</span>
+            </div>
+            <input id="appearance-amoled-toggle" type="checkbox" class="toggle-switch" />
+          </label>
+
+          <h3 class="settings-subhead" style="margin-top:18px;">Universal Color Spectrum</h3>
+          <div class="m3-hue-card">
+            <div class="slider-label-row" style="margin-bottom:10px;">
+              <span class="m3-tint-label">Universal Hue Slider</span>
+              <span id="m3-hue-readout" class="m3-tint-hint tabular">143° · #5B8C6E</span>
+            </div>
+            <input id="m3-hue-slider" class="m3-hue-slider" type="range" min="0" max="359" step="1" value="143" aria-label="Universal theme hue slider" />
+          </div>
+
+          <div id="m3-seed-grid" class="m3-seed-grid"></div>
+
+          <div class="m3-custom-row">
+            <label class="m3-color-picker-chip" for="m3-custom-seed-input">
+              <span class="m3-color-picker-label">Custom Universal Color</span>
+              <div class="m3-color-picker-right">
+                <input id="m3-custom-hex-text" class="m3-hex-text-input tabular" type="text" value="#5B8C6E" maxlength="7" spellcheck="false" aria-label="Enter hex color code" />
+                <input id="m3-custom-seed-input" type="color" value="#5b8c6e" aria-label="Choose custom universal seed color" />
+              </div>
+            </label>
+            <button id="btn-m3-reset" type="button" class="btn-ghost">Reset Default</button>
+          </div>
+
+          <div class="m3-tint-section" style="margin-bottom:12px;">
+            <div class="slider-label-row" style="margin-bottom:8px;">
+              <span class="m3-tint-label">Universal Color Style</span>
+              <span id="m3-style-desc" class="m3-tint-hint">Balanced Material You dynamic palette</span>
+            </div>
+            <div class="m3-style-segmented" role="radiogroup" aria-label="Universal Color Style">
+              <button class="m3-style-btn active" data-color-style="tonal" type="button">Tonal</button>
+              <button class="m3-style-btn" data-color-style="vibrant" type="button">Vibrant</button>
+              <button class="m3-style-btn" data-color-style="expressive" type="button">Expressive</button>
+              <button class="m3-style-btn" data-color-style="monochrome" type="button">Monochrome</button>
+            </div>
+          </div>
+
+          <div class="m3-tint-section">
+            <div class="slider-label-row" style="margin-bottom:8px;">
+              <span class="m3-tint-label">Surface Tonal Tint</span>
+              <span id="m3-tint-desc" class="m3-tint-hint">Balanced Material You wash</span>
+            </div>
+            <div class="m3-tint-segmented" role="radiogroup" aria-label="Surface Tonal Tint">
+              <button class="m3-tint-btn" data-tint-level="subtle" type="button">Subtle</button>
+              <button class="m3-tint-btn active" data-tint-level="balanced" type="button">Balanced</button>
+              <button class="m3-tint-btn" data-tint-level="expressive" type="button">Expressive</button>
+            </div>
+          </div>
+
+          <h3 class="settings-subhead" style="margin-top:20px;">Atmospheric Gradient Presets</h3>
           <div class="theme-grid" style="margin-bottom:22px;">
             <button class="theme-card" data-theme-choice="midnight_blurple" type="button">
               <div class="theme-swatch swatch-midnight-blurple">
                 <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
               </div>
-              <div class="theme-meta"><strong>Midnight Blurple</strong><span>Deep indigo &amp; electric violet wash</span></div>
+              <div class="theme-meta"><strong>Midnight Indigo</strong><span>Deep twilight &amp; soft violet wash</span></div>
             </button>
             <button class="theme-card" data-theme-choice="crimson" type="button">
               <div class="theme-swatch swatch-crimson">
                 <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
               </div>
-              <div class="theme-meta"><strong>Crimson</strong><span>Velvet ruby &amp; dark ember glow</span></div>
+              <div class="theme-meta"><strong>Crimson Velvet</strong><span>Warm ruby &amp; deep ember tint</span></div>
             </button>
             <button class="theme-card" data-theme-choice="mint" type="button">
               <div class="theme-swatch swatch-mint">
                 <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
               </div>
-              <div class="theme-meta"><strong>Mint</strong><span>Cool emerald &amp; dark jade gradient</span></div>
+              <div class="theme-meta"><strong>Emerald Sage</strong><span>Fresh botanical jade tonal wash</span></div>
             </button>
             <button class="theme-card" data-theme-choice="sunset" type="button">
               <div class="theme-swatch swatch-sunset">
                 <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
               </div>
-              <div class="theme-meta"><strong>Sunset</strong><span>Warm plum &amp; amber dusk gradient</span></div>
+              <div class="theme-meta"><strong>Terracotta Dusk</strong><span>Warm clay &amp; amber twilight</span></div>
             </button>
           </div>
 
@@ -1865,9 +1939,9 @@
           </div>
         </div>
 
-        <!-- Tab 4: Localcord Network & Demo Mode -->
+        <!-- Tab 4: NetPyS Network & Demo Mode -->
         <div id="stab-panel-runtime" class="settings-panel hidden">
-          <h2>Localcord Network &amp; Calling</h2>
+          <h2>NetPyS Network &amp; Calling</h2>
           <div class="runtime-info-box">
             <div class="runtime-row"><span>Mode</span><strong id="runtime-mode-label">Live LAN Server</strong></div>
             <div class="runtime-row"><span>Message Storage</span><strong>Per-Conversation Encrypt-then-MAC</strong></div>
@@ -1931,7 +2005,7 @@
         <div class="call-perm-preview-box">
           <video id="perm-preview-video" class="hidden is-mirror" autoplay playsinline muted></video>
           <div id="perm-preview-placeholder" class="perm-preview-placeholder">
-            <div id="perm-preview-avatar" class="avatar-circle md" style="width:68px;height:68px;">LC</div>
+            <div id="perm-preview-avatar" class="avatar-circle md" style="width:68px;height:68px;">NP</div>
             <span id="perm-preview-caption">Camera preview is off</span>
           </div>
           <div class="call-perm-meter-wrap">
@@ -2007,7 +2081,74 @@
     <span id="soundboard-toast-text">Playing clip</span>
   </div>
 
-  <!-- Toast Container -->
+  <!-- Universal Material You Color & AMOLED Black Quick Settings Sheet -->
+  <div id="universal-theme-sheet" class="universal-theme-sheet hidden" role="dialog" aria-label="Universal Color & AMOLED Settings">
+    <div class="uts-header">
+      <div class="uts-title-group">
+        <span class="uts-badge-icon"><svg width="16" height="16"><use href="#icon-palette"/></svg></span>
+        <div>
+          <strong>Universal Colors</strong>
+          <span id="uts-subtitle">Material Dark · #5B8C6E</span>
+        </div>
+      </div>
+      <button id="btn-close-uts" class="modal-x" type="button" aria-label="Close Universal Colors">
+        <svg width="15" height="15"><use href="#icon-close"/></svg>
+      </button>
+    </div>
+
+    <div class="uts-qs-tiles">
+      <button id="uts-tile-amoled" class="uts-qs-tile" type="button" aria-pressed="false">
+        <span class="uts-qs-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </span>
+        <span class="uts-qs-copy">
+          <strong>AMOLED Black</strong>
+          <span id="uts-amoled-state">Off · Pitch OLED</span>
+        </span>
+      </button>
+      <button id="uts-tile-light" class="uts-qs-tile" type="button" aria-pressed="false">
+        <span class="uts-qs-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </span>
+        <span class="uts-qs-copy">
+          <strong>Surface Mode</strong>
+          <span id="uts-mode-state">Material Dark</span>
+        </span>
+      </button>
+    </div>
+
+    <div class="uts-section">
+      <div class="uts-section-head">
+        <span>Universal Spectrum</span>
+        <span id="uts-hex-label" class="tabular">#5B8C6E</span>
+      </div>
+      <input id="uts-hue-slider" class="m3-hue-slider" type="range" min="0" max="359" step="1" value="143" aria-label="Quick universal color hue slider" />
+      <div id="uts-swatch-grid" class="uts-swatch-grid"></div>
+    </div>
+
+    <div class="uts-section">
+      <div class="uts-section-head">
+        <span>Color Style</span>
+      </div>
+      <div class="uts-style-row" role="radiogroup" aria-label="Quick Color Style">
+        <button class="uts-style-pill active" data-color-style="tonal" type="button">Tonal</button>
+        <button class="uts-style-pill" data-color-style="vibrant" type="button">Vibrant</button>
+        <button class="uts-style-pill" data-color-style="expressive" type="button">Expressive</button>
+        <button class="uts-style-pill" data-color-style="monochrome" type="button">Mono</button>
+      </div>
+    </div>
+
+    <div class="uts-footer">
+      <label class="uts-picker-pill" for="uts-color-input" title="Pick any custom hex color">
+        <input id="uts-color-input" type="color" value="#5b8c6e" aria-label="Pick any custom color" />
+        <span>Custom</span>
+      </label>
+      <button id="uts-btn-test-notif" class="uts-action-pill" type="button">Test Alert</button>
+      <button id="uts-btn-full-settings" class="uts-action-pill primary" type="button">All Options</button>
+    </div>
+  </div>
+
+  <!-- Toast Container (Android Material You Heads-Up Notifications) -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="./.app.js"></script>

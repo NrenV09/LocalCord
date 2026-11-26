@@ -1,44 +1,56 @@
 /* ==========================================================================
-   Localcord — Offline LAN Chat, Voice & Video Stylesheet
-   100% Offline, Native Typography, 4 Curated Themes, Pixel-Accurate Discord UI
+   NetPyS — Offline LAN Chat, Voice & Video Stylesheet
+   100% Offline · Android Material You (M3) Dynamic Color Design System
    ========================================================================== */
 
 :root {
-  /* Discord Classic Dark */
-  --bg-rail: #1e1f22;
-  --bg-sidebar: #2b2d31;
-  --bg-dock: #232428;
-  --bg-stage: #313338;
-  --bg-members: #2b2d31;
-  --bg-input: #383a40;
-  --bg-elevated: #111214;
-  --bg-card: #2b2d31;
-  --bg-code: #1e1f22;
-  --bg-hover: rgba(255, 255, 255, 0.06);
-  --bg-hover-strong: rgba(255, 255, 255, 0.1);
-  --bg-active: rgba(255, 255, 255, 0.11);
-  --bg-msg-hover: rgba(2, 2, 4, 0.08);
+  /* Material You Pixel Sage Dark (Dynamically Updated by Seed Color Engine) */
+  --bg-rail: hsl(143, 12%, 8.2%);
+  --bg-sidebar: hsl(143, 12%, 11.4%);
+  --bg-dock: hsl(143, 12%, 10.2%);
+  --bg-stage: hsl(143, 12%, 13.4%);
+  --bg-members: hsl(143, 12%, 11.4%);
+  --bg-input: hsl(143, 15%, 17.5%);
+  --bg-elevated: hsl(143, 14%, 15.2%);
+  --bg-card: hsl(143, 14%, 16.2%);
+  --bg-code: hsl(143, 12%, 9.4%);
+  --bg-hover: hsla(143, 28%, 86%, 0.065);
+  --bg-hover-strong: hsla(143, 28%, 86%, 0.11);
+  --bg-active: hsl(143, 18%, 23%);
+  --bg-msg-hover: hsla(143, 26%, 86%, 0.032);
   --bg-mention: rgba(240, 178, 50, 0.09);
   --bg-mention-hover: rgba(240, 178, 50, 0.14);
 
-  --border-subtle: rgba(255, 255, 255, 0.06);
-  --border-hairline: #1f2023;
-  --border-strong: rgba(255, 255, 255, 0.12);
+  --border-subtle: hsla(143, 26%, 82%, 0.08);
+  --border-hairline: hsla(143, 26%, 80%, 0.095);
+  --border-strong: hsla(143, 26%, 82%, 0.18);
 
-  --text-primary: #f2f3f5;
-  --text-normal: #dbdee1;
-  --text-secondary: #b5bac1;
-  --text-muted: #949ba4;
-  --text-faint: #6d747d;
+  --text-primary: hsl(143, 12%, 94%);
+  --text-normal: hsl(143, 12%, 87%);
+  --text-secondary: hsl(143, 12%, 74%);
+  --text-muted: hsl(143, 12%, 60%);
+  --text-faint: hsl(143, 12%, 47%);
 
-  --accent: #5865f2;
-  --accent-hover: #4752c4;
-  --accent-soft: rgba(88, 101, 242, 0.18);
-  --green: #23a55a;
-  --green-hover: #1e8e4c;
+  --accent: hsl(143, 42%, 75%);
+  --accent-hover: hsl(143, 46%, 81%);
+  --accent-soft: hsla(143, 42%, 72%, 0.18);
+
+  /* Material You (M3) Semantic Color Roles */
+  --md-primary: hsl(143, 42%, 75%);
+  --md-on-primary: hsl(143, 30%, 13%);
+  --md-primary-container: hsl(143, 28%, 27%);
+  --md-on-primary-container: hsl(143, 36%, 92%);
+  --md-secondary-container: hsl(143, 18%, 23%);
+  --md-on-secondary-container: hsl(143, 22%, 91%);
+  --md-tertiary: hsl(179, 38%, 77%);
+  --md-surface-tint: hsla(143, 42%, 74%, 0.08);
+  --md-outline: hsla(143, 22%, 74%, 0.28);
+
+  --green: #34c77b;
+  --green-hover: #28b16a;
   --amber: #f0b232;
-  --danger: #f23f43;
-  --danger-hover: #d83236;
+  --danger: #f2555a;
+  --danger-hover: #df4247;
 
   --shadow-popout: 0 12px 32px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --shadow-toolbar: 0 4px 12px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(255, 255, 255, 0.06);
@@ -48,32 +60,32 @@
   --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --chat-font-size: 15px;
 
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --dur-micro: 120ms;
-  --dur-switch: 150ms;
-  --dur-enter: 220ms;
-  --dur-drawer: 240ms;
+  --ease-out: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 240ms;
+  --dur-switch: 300ms;
+  --dur-enter: 380ms;
+  --dur-drawer: 400ms;
 }
 
-/* THEME 2: AMOLED Pitch Black */
+/* THEME 2: True AMOLED Pitch Black (#000000 OLED) */
 [data-theme="amoled"] {
   --bg-rail: #000000;
-  --bg-sidebar: #050507;
+  --bg-sidebar: #000000;
   --bg-dock: #000000;
   --bg-stage: #000000;
-  --bg-members: #050507;
-  --bg-input: #0e0e13;
-  --bg-elevated: #0a0a0f;
-  --bg-card: #0c0c11;
-  --bg-code: #0b0b10;
-  --bg-hover: rgba(255, 255, 255, 0.07);
-  --bg-hover-strong: rgba(255, 255, 255, 0.12);
-  --bg-active: rgba(255, 255, 255, 0.13);
-  --bg-msg-hover: rgba(255, 255, 255, 0.03);
-  --border-subtle: #1e1e26;
-  --border-hairline: #1e1e26;
-  --border-strong: #2c2c38;
+  --bg-members: #000000;
+  --bg-input: #101014;
+  --bg-elevated: #050507;
+  --bg-card: #0b0b0f;
+  --bg-code: #050507;
+  --bg-hover: rgba(255, 255, 255, 0.08);
+  --bg-hover-strong: rgba(255, 255, 255, 0.14);
+  --bg-active: rgba(255, 255, 255, 0.14);
+  --bg-msg-hover: rgba(255, 255, 255, 0.04);
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --border-hairline: rgba(255, 255, 255, 0.13);
+  --border-strong: rgba(255, 255, 255, 0.22);
   --text-muted: #8a909a;
 }
 
@@ -237,6 +249,7 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html, body {
@@ -250,12 +263,27 @@ html, body {
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
   letter-spacing: 0.005em;
 }
 
-button, input, textarea, select {
+button, input, textarea, select, a, label, [role="button"] {
   font-family: inherit;
   color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, [role="button"] {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button:focus:not(:focus-visible),
+[role="button"]:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
 }
 
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
@@ -909,29 +937,35 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   font-variant-numeric: tabular-nums;
 }
 
-/* Hover Tooltip on Guild Rail */
+/* Hover Tooltip on Guild Rail (Desktop fine-pointer hover only; never on tap/active) */
 .guild-btn::after {
-  content: attr(data-tooltip);
-  position: fixed;
-  left: 78px;
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 600;
-  padding: 7px 12px;
-  border-radius: 6px;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transform: translateX(-4px);
-  transition: opacity 0.12s, transform 0.12s var(--ease-out);
-  box-shadow: var(--shadow-toolbar);
-  z-index: 400;
+  content: none;
 }
 
-.guild-btn:hover::after {
-  opacity: 1;
-  transform: translateX(0);
+@media (hover: hover) and (pointer: fine) {
+  .guild-btn[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: fixed;
+    left: 78px;
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 7px 14px;
+    border-radius: 999px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateX(-4px);
+    transition: opacity 0.16s var(--ease-out), transform 0.18s var(--ease-out);
+    box-shadow: var(--shadow-toolbar);
+    z-index: 400;
+  }
+
+  .guild-btn[data-tooltip]:hover:not(:active)::after {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .guild-divider {
@@ -4917,6 +4951,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .avatar-decoration-ring {
   position: absolute;
   inset: -4px;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  box-sizing: border-box;
   border-radius: 50%;
   pointer-events: none;
   z-index: 3;
@@ -5757,10 +5795,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .decoration-choice-btn .avatar-wrap,
 .deco-pick-card .avatar-wrap {
   flex-shrink: 0;
-  margin-top: 2px;
+  margin-top: 4px;
+  overflow: visible;
 }
-.decoration-choice-btn span,
-.deco-pick-card span {
+.decoration-choice-btn > span,
+.deco-pick-card > span {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -7231,9 +7270,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     scrollbar-width: none;
     border-right: none;
     border-bottom: 1px solid var(--border-hairline);
-    padding: 12px 66px 12px 14px;
-    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 66px), transparent calc(100% - 46px));
-    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 66px), transparent calc(100% - 46px));
+    padding: 12px 76px 12px 14px;
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 78px), transparent calc(100% - 56px));
+    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 78px), transparent calc(100% - 56px));
   }
 
   .settings-nav::-webkit-scrollbar {
@@ -7250,7 +7289,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     flex-shrink: 0;
     min-height: 40px;
     padding: 8px 14px;
-    border-radius: 11px;
+    border-radius: 999px;
     font-size: 13.5px;
   }
 
@@ -7259,9 +7298,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     right: 12px;
     width: 38px;
     height: 38px;
-    background: var(--bg-elevated);
+    background: var(--bg-card);
     border: 1px solid var(--border-strong);
-    border-radius: 12px;
+    border-radius: 999px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
     z-index: 30;
   }
@@ -7405,11 +7444,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   }
 
   .settings-nav {
-    padding: max(12px, env(safe-area-inset-top)) 56px 10px 12px;
+    padding: max(12px, env(safe-area-inset-top)) 74px 10px 12px;
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 76px), transparent calc(100% - 54px));
+    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 76px), transparent calc(100% - 54px));
   }
 
   .settings-modal .modal-x {
-    top: max(10px, env(safe-area-inset-top));
+    top: max(12px, env(safe-area-inset-top));
     right: 10px;
   }
 
@@ -7943,3 +7984,2417 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .swatch-dot.selected {
   box-shadow: 0 0 0 2.5px var(--bg-stage), 0 0 0 4.5px var(--accent);
 }
+
+/* ==========================================================================
+   ANDROID MATERIAL YOU (MATERIAL DESIGN 3) DYNAMIC UI SYSTEM
+   ========================================================================== */
+
+/* Smooth Tonal Surface Recoloring */
+.app-shell,
+.guild-rail,
+.sidebar,
+.main-stage,
+.member-sidebar,
+.stage-header,
+.user-dock,
+.composer-box,
+.modal-card,
+.auth-card {
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+/* M3 Navigation Rail & NetPyS Squircle Home FAB */
+.guild-rail {
+  gap: 8px;
+  padding-top: 14px;
+}
+
+#rail-home.guild-btn {
+  border-radius: 18px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+#rail-home.guild-btn:hover {
+  border-radius: 16px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  transform: scale(1.04);
+}
+
+#rail-home.guild-btn.active {
+  border-radius: 16px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+}
+
+.guild-btn {
+  border-radius: 24px;
+  background: var(--bg-card);
+  color: var(--text-normal);
+}
+
+.guild-btn:hover,
+.guild-btn.active {
+  border-radius: 16px;
+}
+
+.guild-btn.active {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.guild-btn.action-green {
+  background: var(--bg-card);
+  color: var(--md-primary);
+}
+
+.guild-btn.action-green:hover,
+.guild-btn.action-green.active {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.guild-pill {
+  background: var(--md-primary);
+}
+
+.guild-divider {
+  width: 28px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  opacity: 0.65;
+}
+
+/* M3 Auth Brand Lockup */
+.auth-brand-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 20px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+}
+
+.auth-card {
+  border-radius: 28px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.auth-tabs {
+  border-radius: 999px;
+  padding: 4px;
+  background: var(--bg-input);
+}
+
+.auth-tab {
+  border-radius: 999px;
+}
+
+.auth-tab.active {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+/* M3 Capsule Navigation Items (Android Navigation Drawer Active Pill) */
+.channel-row,
+.dm-row,
+.settings-tab,
+.friends-tab {
+  border-radius: 999px;
+  padding-left: 14px;
+  padding-right: 14px;
+}
+
+.channel-row.active,
+.dm-row.active,
+.settings-tab.active,
+.friends-tab.active {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  font-weight: 600;
+}
+
+.channel-row.active .channel-row-icon,
+.dm-row.active .channel-row-icon {
+  color: var(--md-on-secondary-container);
+}
+
+.friends-tab.add-tab {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.friends-tab.add-tab.active,
+.friends-tab.add-tab:hover {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+/* M3 Expressive Stadium Buttons & Tonal Actions */
+.btn-primary {
+  border-radius: 999px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  font-weight: 600;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+  color: var(--md-on-primary);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+.btn-primary.green {
+  background: var(--green);
+  color: #062413;
+}
+
+.btn-primary.green:hover {
+  background: var(--green-hover);
+  color: #062413;
+}
+
+.btn-ghost {
+  border-radius: 999px;
+  border: 1px solid var(--md-outline);
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.btn-ghost:hover {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border-color: transparent;
+}
+
+.btn-danger {
+  border-radius: 999px;
+}
+
+.btn-demo-launch {
+  border-radius: 999px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border: 1px solid transparent;
+}
+
+.btn-demo-launch:hover {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+/* M3 Pill Composer & Circular Send FAB */
+.composer-box {
+  border-radius: 26px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  padding: 6px 8px 6px 10px;
+}
+
+.composer-box:focus-within {
+  border-color: var(--md-primary);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.composer-icon-btn {
+  border-radius: 50%;
+}
+
+.composer-send-btn {
+  border-radius: 50%;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.composer-send-btn:hover {
+  background: var(--accent-hover);
+  color: var(--md-on-primary);
+}
+
+/* M3 Top App Bar & Circular Action Buttons */
+.stage-header {
+  height: 58px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.header-icon-btn,
+.dock-icon-btn,
+.modal-x {
+  border-radius: 50%;
+}
+
+.header-icon-btn.active {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+#btn-quick-theme {
+  color: var(--md-primary);
+}
+
+#btn-quick-theme:hover {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.header-search-box input {
+  border-radius: 999px;
+}
+
+/* M3 Extra-Large Sheets, Modals & Tonal Cards */
+.modal-card,
+.settings-modal,
+.settings-modal-xl,
+.full-profile-card {
+  border-radius: 28px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 680px) {
+  .settings-modal,
+  .settings-modal-xl {
+    border-radius: 0;
+    border: none;
+  }
+}
+
+.user-popout,
+.emoji-picker,
+.expression-picker,
+.server-dropdown,
+.toast-item,
+.incoming-call-banner {
+  border-radius: 22px;
+}
+
+.upload-control-card,
+.toggle-card,
+.discover-card,
+.poll-card,
+.runtime-info-box,
+.theme-card,
+.density-option,
+.settings-profile-preview,
+.call-perm-card,
+.lc-audio-player,
+.msg-attachment,
+.code-block-wrap {
+  border-radius: 20px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.theme-card.active,
+.density-option.active {
+  border-color: var(--md-primary);
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.theme-card.active .theme-meta strong,
+.density-option.active strong {
+  color: var(--md-on-secondary-container);
+}
+
+.theme-card.active .theme-meta span,
+.density-option.active span {
+  color: var(--md-on-secondary-container);
+  opacity: 0.82;
+}
+
+/* M3 Rounded Inputs & Form Fields */
+.modal-card input[type="text"],
+.modal-card input[type="password"],
+.modal-card input[type="search"],
+.modal-card textarea,
+.modal-card select,
+.auth-card input,
+.add-friend-bar input,
+.discover-invite-row input {
+  border-radius: 16px;
+  background: var(--bg-input);
+  border: 1.5px solid var(--border-strong);
+}
+
+.modal-card input:focus,
+.modal-card textarea:focus,
+.modal-card select:focus,
+.auth-card input:focus,
+.add-friend-bar input:focus,
+.discover-invite-row input:focus {
+  border-color: var(--md-primary);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* Authentic Android Material You (M3) Toggle Switches */
+.toggle-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 52px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 2px solid var(--md-outline);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 180ms var(--ease-spring), border-color 180ms var(--ease-spring);
+}
+
+.toggle-switch::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transform: translateY(-50%) scale(1);
+  transition: transform 200ms var(--ease-spring), background-color 180ms ease, width 160ms ease, height 160ms ease;
+}
+
+.toggle-switch:checked {
+  background: var(--md-primary);
+  border-color: var(--md-primary);
+}
+
+.toggle-switch:checked::after {
+  width: 24px;
+  height: 24px;
+  left: 4px;
+  background: var(--md-on-primary);
+  transform: translate(18px, -50%);
+}
+
+/* M3 Reaction Pills & Badges */
+.reaction-pill {
+  border-radius: 999px;
+}
+
+.reaction-pill.reacted {
+  background: var(--md-secondary-container);
+  border-color: var(--md-primary);
+  color: var(--md-on-secondary-container);
+}
+
+.tab-count,
+.unread-badge {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.demo-mode-strip {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.demo-strip-btn {
+  border-radius: 999px;
+  background: var(--bg-stage);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+}
+
+/* ==========================================================================
+   MATERIAL YOU DYNAMIC COLOR STUDIO (SETTINGS > APPEARANCE)
+   ========================================================================== */
+.m3-live-preview {
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.m3-preview-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.m3-preview-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.m3-preview-fab {
+  width: 42px;
+  height: 42px;
+  border-radius: 15px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.m3-preview-brand strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.m3-preview-brand span {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.m3-preview-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.m3-preview-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.m3-token-chip {
+  padding: 8px 10px;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m3-token-chip.primary {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.m3-token-chip.container {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.m3-token-chip.secondary {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.m3-token-chip.surface {
+  background: var(--bg-stage);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+}
+
+/* Segmented Controls (Surface Mode & Tint Level) */
+.m3-mode-segmented,
+.m3-tint-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--md-outline);
+  gap: 4px;
+}
+
+.m3-mode-btn,
+.m3-tint-btn {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 160ms var(--ease-spring), color 140ms ease, transform 120ms var(--ease-spring);
+}
+
+.m3-mode-btn:hover,
+.m3-tint-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.m3-mode-btn.active,
+.m3-tint-btn.active {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.m3-mode-btn:active,
+.m3-tint-btn:active {
+  transform: scale(0.96);
+}
+
+/* Material You 4-Quadrant Seed Color Wheel Grid */
+.m3-seed-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.m3-seed-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 6px 10px;
+  border-radius: 20px;
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: transform 140ms var(--ease-spring), border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.m3-seed-btn:hover {
+  transform: translateY(-2px);
+  border-color: var(--md-outline);
+  color: var(--text-primary);
+}
+
+.m3-seed-btn:active {
+  transform: scale(0.95);
+}
+
+.m3-seed-btn.selected {
+  border-color: var(--md-primary);
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.m3-seed-wheel {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--q1) 0deg 180deg,
+    var(--q2) 180deg 270deg,
+    var(--q4) 270deg 360deg
+  );
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.14), 0 4px 12px rgba(0, 0, 0, 0.2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 160ms var(--ease-spring);
+}
+
+.m3-seed-btn.selected .m3-seed-wheel {
+  box-shadow: 0 0 0 2.5px var(--bg-elevated), 0 0 0 4.5px var(--md-primary);
+  transform: scale(1.04);
+}
+
+.m3-seed-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 160ms ease, transform 180ms var(--ease-spring);
+}
+
+.m3-seed-btn.selected .m3-seed-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.m3-seed-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Custom Seed Hex Picker Row */
+.m3-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.m3-color-picker-chip {
+  flex: 1 1 220px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px 10px 16px;
+  border-radius: 18px;
+  background: var(--bg-card);
+  border: 1.5px solid var(--border-strong);
+  cursor: pointer;
+  transition: border-color 140ms ease;
+}
+
+.m3-color-picker-chip:hover {
+  border-color: var(--md-primary);
+}
+
+.m3-color-picker-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.m3-color-picker-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.m3-color-picker-right input[type="color"] {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.m3-color-picker-right input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.m3-color-picker-right input[type="color"]::-webkit-color-swatch {
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+}
+
+.m3-tint-section {
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.m3-tint-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.m3-tint-hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 680px) {
+  .m3-seed-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .m3-preview-swatches {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .m3-mode-btn,
+  .m3-tint-btn {
+    font-size: 12px;
+    padding: 8px 6px;
+  }
+}
+
+/* ==========================================================================
+   ANDROID MATERIAL YOU QUICK SETTINGS (QS) PANEL TILE & ICON REVAMP
+   + LUSHER, SLIGHTLY SLOWER EMPHASIZED MOTION SYSTEM
+   ========================================================================== */
+
+/* 1. Slightly Slower, Velvety Material You Animations Everywhere */
+.app-shell,
+.guild-rail,
+.sidebar,
+.main-stage,
+.member-sidebar,
+.stage-header,
+.user-dock,
+.composer-box,
+.modal-card,
+.auth-card {
+  transition: background-color 340ms var(--ease-out), border-color 320ms var(--ease-out), color 280ms var(--ease-out);
+}
+
+.stage-transition-in {
+  animation: stageSwitchIn 300ms var(--ease-out) both;
+}
+
+.sidebar-transition-in {
+  animation: sidebarSwitchIn 300ms var(--ease-out) both;
+}
+
+.members-transition-in {
+  animation: membersSwitchIn 300ms var(--ease-out) both;
+}
+
+.msg-row.is-sse-new {
+  animation: msgEnter 380ms var(--ease-out) both;
+}
+
+.modal-backdrop {
+  animation: fadeIn 300ms var(--ease-out) both;
+}
+
+.modal-backdrop.is-closing {
+  animation: modalBackdropOut 260ms var(--ease-out) forwards;
+}
+
+.modal-card,
+.full-profile-card,
+.lightbox-frame {
+  animation: modalIn 380ms var(--ease-out) both;
+}
+
+.modal-backdrop.is-closing .modal-card,
+.modal-backdrop.is-closing .full-profile-card,
+.modal-backdrop.is-closing .lightbox-frame {
+  animation: modalOut 260ms var(--ease-out) forwards;
+}
+
+.user-popout,
+.server-dropdown,
+.emoji-picker,
+.expression-picker,
+.slash-palette,
+.emoji-autocomplete {
+  animation: popIn 320ms var(--ease-out) both;
+}
+
+.toast,
+.toast-item {
+  animation: toastIn 440ms var(--ease-out) both;
+}
+
+.toast-item.is-leaving {
+  animation: toastOut 320ms var(--ease-out) forwards;
+}
+
+.drawer-scrim {
+  transition: opacity 360ms var(--ease-out);
+}
+
+@media (max-width: 960px), (max-width: 1120px) and (orientation: portrait) {
+  .guild-rail,
+  .sidebar,
+  .member-sidebar {
+    transition: transform 400ms var(--ease-out);
+  }
+}
+
+/* Unified Slower Tactile QS Tile Transitions */
+.guild-btn,
+.guild-pill,
+.channel-row,
+.dm-row,
+.member-row,
+.friend-row,
+.server-dropdown-item,
+.dropdown-item,
+.settings-tab,
+.friends-tab,
+.modal-tab,
+.auth-tab,
+.full-prof-tab,
+.expr-tab-btn,
+.gif-filter-btn,
+.round-action-btn,
+.header-icon-btn,
+.dock-icon-btn,
+.mobile-nav-btn,
+.composer-icon-btn,
+.composer-send-btn,
+.toolbar-btn,
+.rtc-ctrl-btn,
+.modal-x,
+.reaction-pill,
+.btn-primary,
+.btn-ghost,
+.btn-danger,
+.btn-green,
+.btn-demo-launch,
+.demo-strip-btn,
+.sb-pad-btn,
+.sticker-grid-card,
+.gif-grid-card,
+.emoji-cell,
+.theme-card,
+.density-option,
+.discover-card,
+.toggle-card,
+.poll-option-btn,
+.gradient-preset-btn,
+.decoration-choice-btn,
+.nitro-preset-chip,
+.color-pick-chip,
+.effect-choice-btn,
+.badge-choice-btn,
+.m3-seed-btn,
+.m3-mode-btn,
+.m3-tint-btn,
+.user-dock-profile,
+.palette-item,
+.ctype-option,
+.mutual-server-row,
+.admin-row {
+  transition:
+    transform 260ms var(--ease-spring),
+    border-radius 320ms var(--ease-out),
+    background-color 280ms var(--ease-out),
+    color 240ms var(--ease-out),
+    border-color 260ms var(--ease-out),
+    box-shadow 280ms var(--ease-out),
+    opacity 240ms var(--ease-out);
+}
+
+.toggle-switch {
+  transition: background-color 300ms var(--ease-out), border-color 300ms var(--ease-out);
+}
+
+.toggle-switch::after {
+  transition: transform 320ms var(--ease-spring), background-color 280ms var(--ease-out), width 260ms var(--ease-out), height 260ms var(--ease-out);
+}
+
+/* 2. QS Panel Navigation Rail Icons (Plump Pill/Circle -> QS Squircle Morph) */
+.guild-btn {
+  width: 50px;
+  height: 50px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .guild-btn:hover {
+    border-radius: 18px;
+    background: var(--md-secondary-container);
+    color: var(--md-on-secondary-container);
+  }
+}
+
+.guild-btn.active {
+  border-radius: 18px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.guild-btn:active {
+  transform: scale(0.92);
+}
+
+.guild-btn:active::after {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+#rail-home.guild-btn {
+  border-radius: 22px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #rail-home.guild-btn:hover {
+    border-radius: 16px;
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+  }
+}
+
+#rail-home.guild-btn.active {
+  border-radius: 16px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.guild-btn.action-green {
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--md-primary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .guild-btn.action-green:hover {
+    border-radius: 18px;
+    background: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+  }
+}
+
+.guild-btn.action-green.active {
+  border-radius: 18px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+/* 3. Sidebar Header & QS Pill Channel / DM Tiles */
+.sidebar-header {
+  margin: 8px 10px 4px;
+  padding: 0 16px;
+  height: 46px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sidebar-banner-header.has-banner .sidebar-header {
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+}
+
+.sidebar-scroller {
+  padding: 8px 10px 14px;
+}
+
+.channel-row,
+.dm-row {
+  min-height: 44px;
+  margin: 4px 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  gap: 10px;
+}
+
+.channel-row:hover,
+.dm-row:hover {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border-color: transparent;
+  transform: translateX(3px);
+}
+
+.channel-row.active,
+.dm-row.active {
+  border-radius: 22px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border-color: transparent;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.channel-row.active .channel-row-icon,
+.dm-row.active .channel-row-icon,
+.dm-row.active .dm-row-sub,
+.channel-row.active .channel-row-label {
+  color: var(--md-on-primary);
+}
+
+.channel-row:active,
+.dm-row:active {
+  transform: scale(0.965);
+}
+
+/* 4. QS Panel Member Rows & Friends Rows */
+.member-sidebar {
+  padding: 12px 10px;
+}
+
+.member-row {
+  min-height: 50px;
+  margin: 5px 0;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.member-row:hover {
+  background: var(--md-secondary-container);
+  border-color: transparent;
+  transform: translateX(-2px);
+}
+
+.member-row:active {
+  transform: scale(0.965);
+}
+
+.friend-row {
+  margin: 8px 0;
+  padding: 12px 16px;
+  border-radius: 28px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.friend-row:hover {
+  background: var(--md-secondary-container);
+  border-color: transparent;
+  transform: translateY(-1px);
+}
+
+/* 5. Every Icon Button as a Plump Android QS Circular Icon Tile */
+.header-icon-btn,
+.dock-icon-btn,
+.mobile-nav-btn,
+.modal-x,
+.round-action-btn,
+.rtc-ctrl-btn {
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-normal);
+}
+
+.header-icon-btn {
+  width: 38px;
+  height: 38px;
+}
+
+.dock-icon-btn {
+  width: 34px;
+  height: 34px;
+}
+
+.round-action-btn {
+  width: 40px;
+  height: 40px;
+}
+
+.rtc-ctrl-btn {
+  width: 48px;
+  height: 48px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .header-icon-btn:hover,
+  .dock-icon-btn:hover,
+  .mobile-nav-btn:hover,
+  .modal-x:hover,
+  .round-action-btn:hover,
+  .rtc-ctrl-btn:hover {
+    border-radius: 16px;
+    background: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+    border-color: transparent;
+    transform: scale(1.06);
+  }
+
+  .rtc-ctrl-btn.danger:hover,
+  .dock-icon-btn.danger:hover {
+    background: var(--danger);
+    color: #ffffff;
+  }
+}
+
+.header-icon-btn.active,
+.dock-icon-btn.active,
+.rtc-ctrl-btn.active {
+  border-radius: 16px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border-color: transparent;
+}
+
+.header-icon-btn:active,
+.dock-icon-btn:active,
+.mobile-nav-btn:active,
+.modal-x:active,
+.round-action-btn:active,
+.rtc-ctrl-btn:active {
+  transform: scale(0.91);
+}
+
+.rtc-ctrl-btn.danger,
+.dock-icon-btn.danger {
+  background: rgba(242, 85, 90, 0.18);
+  color: var(--danger);
+  border-color: rgba(242, 85, 90, 0.26);
+}
+
+/* 6. User Dock as Android QS Footer Bar */
+.user-dock {
+  height: 60px;
+  padding: 6px 8px;
+  gap: 6px;
+  background: var(--bg-dock);
+}
+
+.user-dock-profile {
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.user-dock-profile:hover {
+  background: var(--md-secondary-container);
+  border-color: transparent;
+}
+
+.user-dock-actions {
+  gap: 5px;
+}
+
+/* 7. Tabs, Segmented Pills & Expressive QS Buttons */
+.friends-tab,
+.settings-tab,
+.modal-tab,
+.full-prof-tab,
+.expr-tab-btn,
+.gif-filter-btn {
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-normal);
+}
+
+.friends-tab:hover,
+.settings-tab:hover,
+.modal-tab:hover,
+.full-prof-tab:hover,
+.expr-tab-btn:hover,
+.gif-filter-btn:hover {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border-color: transparent;
+}
+
+.friends-tab.active,
+.settings-tab.active,
+.modal-tab.active,
+.full-prof-tab.active,
+.expr-tab-btn.active,
+.gif-filter-btn.active {
+  border-radius: 20px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border-color: transparent;
+  font-weight: 700;
+}
+
+.friends-tabs {
+  gap: 6px;
+}
+
+.settings-nav {
+  gap: 6px;
+}
+
+.settings-tab.danger {
+  background: rgba(242, 85, 90, 0.14);
+  border-color: rgba(242, 85, 90, 0.25);
+  color: var(--danger);
+}
+
+.settings-tab.danger:hover {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.btn-primary,
+.btn-ghost,
+.btn-danger,
+.btn-green,
+.btn-demo-launch {
+  border-radius: 999px;
+  min-height: 40px;
+  padding: 9px 20px;
+}
+
+.btn-primary:hover {
+  border-radius: 20px;
+  transform: translateY(-1px);
+}
+
+.btn-primary:active,
+.btn-ghost:active,
+.btn-danger:active,
+.btn-green:active,
+.btn-demo-launch:active {
+  transform: scale(0.95);
+}
+
+.btn-ghost {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.btn-ghost:hover {
+  border-radius: 20px;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border-color: transparent;
+}
+
+/* 8. Composer Bar, Inputs & Chat Message QS Elements */
+.composer-box {
+  border-radius: 30px;
+  padding: 6px 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+}
+
+.composer-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.composer-icon-btn:hover {
+  border-radius: 15px;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.composer-send-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.composer-send-btn:hover {
+  border-radius: 15px;
+  transform: scale(1.06);
+}
+
+.msg-row {
+  margin: 2px 10px;
+  border-radius: 22px;
+  transition: background-color 240ms var(--ease-out);
+}
+
+.msg-hover-toolbar {
+  border-radius: 999px;
+  padding: 4px 6px;
+  gap: 3px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.toolbar-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+}
+
+.toolbar-btn:hover {
+  border-radius: 12px;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.reaction-pill {
+  border-radius: 999px;
+  padding: 5px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.reaction-pill:hover {
+  transform: translateY(-2px);
+  background: var(--md-secondary-container);
+}
+
+.reaction-pill.reacted {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-color: var(--md-primary);
+}
+
+.poll-option-btn {
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.msg-gif-wrap,
+.msg-attachment,
+.lc-audio-player,
+.poll-card,
+.code-block-wrap,
+.reply-bar {
+  border-radius: 24px;
+}
+
+.header-search-box input {
+  border-radius: 999px;
+  height: 36px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.modal-card input[type="text"],
+.modal-card input[type="password"],
+.modal-card input[type="search"],
+.modal-card select,
+.auth-card input,
+.add-friend-bar input,
+.discover-invite-row input {
+  border-radius: 999px;
+  padding-left: 18px;
+  padding-right: 18px;
+}
+
+.modal-card textarea,
+.popout-note-input {
+  border-radius: 22px;
+  padding: 12px 16px;
+}
+
+/* 9. Super-Rounded Android QS Panels, Cards, Modals, Dropdowns & Toasts */
+.modal-card,
+.settings-modal,
+.settings-modal-xl,
+.full-profile-card,
+.auth-card {
+  border-radius: 32px;
+}
+
+@media (max-width: 680px) {
+  .settings-modal,
+  .settings-modal-xl {
+    border-radius: 0;
+  }
+}
+
+.user-popout,
+.emoji-picker,
+.expression-picker,
+.server-dropdown,
+.slash-palette,
+.emoji-autocomplete,
+.toast-item,
+.incoming-call-banner,
+.rtc-call-stage {
+  border-radius: 28px;
+}
+
+.dropdown-item,
+.server-dropdown-item,
+.palette-item {
+  border-radius: 999px;
+  padding: 10px 14px;
+}
+
+.dropdown-item:hover,
+.server-dropdown-item:hover,
+.palette-item:hover {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.upload-control-card,
+.toggle-card,
+.discover-card,
+.runtime-info-box,
+.theme-card,
+.density-option,
+.settings-profile-preview,
+.call-perm-card,
+.register-col,
+.discover-hero,
+.m3-live-preview,
+.m3-tint-section,
+.voice-status-bar,
+.admin-row,
+.role-style-row,
+.ctype-option,
+.mutual-server-row {
+  border-radius: 26px;
+}
+
+.toast-icon-badge {
+  border-radius: 999px;
+}
+
+.toast-close-btn {
+  border-radius: 999px;
+}
+
+/* 10. All Cosmetics, Expression Picker & Material You Tiles as Plump QS Tiles */
+.gradient-preset-btn,
+.grad-preset-btn {
+  height: 46px;
+  border-radius: 999px;
+}
+
+.decoration-choice-btn,
+.deco-pick-card {
+  border-radius: 26px;
+  padding: 16px 10px 14px;
+  background: var(--bg-card);
+}
+
+.decoration-choice-btn.selected,
+.deco-pick-card.selected {
+  border-radius: 22px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-color: var(--md-primary);
+}
+
+.effect-choice-btn,
+.badge-choice-btn,
+.effect-pick-btn,
+.badge-toggle-btn,
+.nitro-preset-chip,
+.color-pick-chip {
+  border-radius: 999px;
+  padding: 10px 16px;
+  background: var(--bg-card);
+}
+
+.effect-choice-btn.selected,
+.badge-choice-btn.selected,
+.effect-pick-btn.selected,
+.badge-toggle-btn.selected {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border-color: transparent;
+}
+
+.m3-seed-btn {
+  border-radius: 26px;
+  padding: 14px 8px 12px;
+}
+
+.m3-seed-btn.selected {
+  border-radius: 22px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-color: var(--md-primary);
+}
+
+.m3-color-picker-chip {
+  border-radius: 999px;
+  padding: 10px 14px 10px 20px;
+}
+
+.m3-token-chip {
+  border-radius: 999px;
+}
+
+.m3-preview-fab {
+  border-radius: 999px;
+}
+
+.emoji-cell,
+.sb-pad-btn,
+.sticker-grid-card,
+.gif-grid-card {
+  border-radius: 22px;
+}
+
+.emoji-cell:hover,
+.sb-pad-btn:hover,
+.sticker-grid-card:hover,
+.gif-grid-card:hover {
+  transform: scale(1.05);
+}
+
+/* 11. Android QS Brightness-Bar Style Range Sliders */
+.range-slider,
+.crop-zoom-row input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.range-slider::-webkit-slider-thumb,
+.crop-zoom-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--md-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  transition: transform 240ms var(--ease-spring);
+}
+
+.range-slider::-webkit-slider-thumb:hover,
+.crop-zoom-row input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+}
+
+.range-slider::-moz-range-thumb,
+.crop-zoom-row input[type="range"]::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 999px;
+  background: var(--md-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+/* ==========================================================================
+   ANDROID MATERIAL YOU HEADS-UP NOTIFICATIONS, UNIVERSAL COLORS & TRUE AMOLED
+   ========================================================================== */
+
+/* 1. Authentic Android 14/15 Material You Heads-Up Notification Shade */
+.toast-container {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: min(416px, calc(100vw - 24px));
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  z-index: 950;
+  pointer-events: none;
+}
+
+.toast-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-width: 0;
+  padding: 13px 14px 13px 13px;
+  border-radius: 28px;
+  background: var(--md-notif-bg, var(--bg-elevated));
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  color: var(--text-primary);
+  border: 1px solid var(--md-notif-border, var(--border-strong));
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.38),
+    0 4px 14px rgba(0, 0, 0, 0.2),
+    0 1px 0 rgba(255, 255, 255, 0.07) inset;
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  will-change: transform, opacity;
+  animation: m3NotifIn 440ms var(--ease-out) both;
+}
+
+.toast-item.is-dragging {
+  cursor: grabbing;
+  animation: none;
+}
+
+.toast-item.is-leaving {
+  pointer-events: none;
+  animation: m3NotifOut 320ms var(--ease-out) forwards;
+}
+
+.toast-icon-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+}
+
+.toast-item.success .toast-icon-badge {
+  background: rgba(35, 165, 90, 0.24);
+  color: #6ee7a8;
+}
+
+.toast-item.danger .toast-icon-badge {
+  background: rgba(242, 63, 67, 0.24);
+  color: #ff8a8d;
+}
+
+.toast-item.warning .toast-icon-badge {
+  background: rgba(240, 178, 50, 0.24);
+  color: #ffd166;
+}
+
+.toast-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.toast-app-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  line-height: 1.25;
+  margin-bottom: 1px;
+}
+
+.toast-app-glyph {
+  color: var(--md-primary);
+  flex-shrink: 0;
+}
+
+.toast-app-name {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.toast-meta-dot {
+  opacity: 0.65;
+}
+
+.toast-app-time {
+  color: var(--text-muted);
+}
+
+.toast-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  line-height: 1.28;
+  margin-bottom: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toast-message {
+  font-size: 13px;
+  line-height: 1.38;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.toast-close-btn {
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 999px;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 2px;
+  transition: background-color 240ms var(--ease-spring), color 220ms ease, transform 220ms var(--ease-spring);
+}
+
+.toast-close-btn:hover {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  transform: scale(1.06);
+}
+
+.toast-close-btn:active {
+  transform: scale(0.92);
+}
+
+[data-theme="light"] .toast-item {
+  background: var(--md-notif-bg, rgba(248, 249, 252, 0.96));
+  border-color: var(--md-notif-border, rgba(15, 23, 42, 0.1));
+  box-shadow:
+    0 14px 34px rgba(15, 23, 42, 0.14),
+    0 2px 8px rgba(15, 23, 42, 0.06),
+    0 1px 0 rgba(255, 255, 255, 0.85) inset;
+}
+
+[data-theme="light"] .toast-item.success .toast-icon-badge {
+  background: #d7f5e3;
+  color: #116932;
+}
+
+[data-theme="light"] .toast-item.danger .toast-icon-badge {
+  background: #fde0e0;
+  color: #b42327;
+}
+
+[data-theme="light"] .toast-item.warning .toast-icon-badge {
+  background: #fef0cd;
+  color: #94620a;
+}
+
+[data-theme="amoled"] .toast-item {
+  background: var(--md-notif-bg, #08080b);
+  border-color: var(--md-notif-border, rgba(255, 255, 255, 0.2));
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+}
+
+@keyframes m3NotifIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -26px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes m3NotifOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -22px, 0) scale(0.94);
+  }
+}
+
+@media (max-width: 720px) {
+  .toast-container {
+    top: max(10px, env(safe-area-inset-top));
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: calc(100vw - 20px);
+    align-items: stretch;
+  }
+}
+
+/* 2. Auth Screen Quick Universal Colors & AMOLED Pill Button */
+.auth-theme-fab {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  right: 16px;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26);
+  transition: background-color 240ms var(--ease-spring), color 220ms ease, border-radius 260ms var(--ease-spring), transform 220ms var(--ease-spring);
+}
+
+.auth-theme-fab svg {
+  color: var(--md-primary);
+}
+
+.auth-theme-fab:hover {
+  border-radius: 20px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-color: var(--md-primary);
+  transform: translateY(-1px);
+}
+
+.auth-theme-fab:hover svg {
+  color: var(--md-on-primary-container);
+}
+
+.auth-theme-fab:active {
+  transform: scale(0.95);
+}
+
+/* 3. Floating Android QS Universal Color & AMOLED Quick Settings Sheet */
+.universal-theme-sheet {
+  position: fixed;
+  bottom: 72px;
+  right: 18px;
+  width: min(358px, calc(100vw - 24px));
+  max-height: min(82vh, 620px);
+  overflow-y: auto;
+  z-index: 860;
+  padding: 16px;
+  border-radius: 32px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.52),
+    0 4px 16px rgba(0, 0, 0, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transform-origin: bottom right;
+  animation: utsSheetIn 320ms var(--ease-out) both;
+}
+
+.universal-theme-sheet.hidden {
+  display: none !important;
+}
+
+@keyframes utsSheetIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.uts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.uts-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.uts-badge-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.uts-title-group strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.uts-title-group span {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uts-qs-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.uts-qs-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 260ms var(--ease-spring), color 220ms ease, border-radius 280ms var(--ease-spring), border-color 240ms ease, transform 220ms var(--ease-spring);
+}
+
+.uts-qs-tile:hover {
+  border-radius: 24px;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.uts-qs-tile.active {
+  border-radius: 24px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border-color: transparent;
+}
+
+.uts-qs-tile:active {
+  transform: scale(0.96);
+}
+
+.uts-qs-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  color: var(--md-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 240ms ease, color 240ms ease;
+}
+
+.uts-qs-tile.active .uts-qs-icon {
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--md-on-primary);
+}
+
+.uts-qs-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.uts-qs-copy strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uts-qs-copy span {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uts-qs-tile.active .uts-qs-copy span {
+  color: var(--md-on-primary);
+  opacity: 0.86;
+}
+
+.uts-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 24px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.uts-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.uts-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.uts-swatch-btn {
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 240ms var(--ease-spring);
+}
+
+.uts-swatch-btn:hover {
+  transform: scale(1.12);
+}
+
+.uts-swatch-btn:active {
+  transform: scale(0.92);
+}
+
+.uts-mini-wheel {
+  width: 30px;
+  height: 30px;
+}
+
+.uts-swatch-btn.selected .uts-mini-wheel {
+  box-shadow: 0 0 0 2px var(--bg-card), 0 0 0 4px var(--md-primary);
+  transform: scale(1.06);
+}
+
+.uts-swatch-btn.selected .m3-seed-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.uts-mini-wheel .m3-seed-check {
+  width: 16px;
+  height: 16px;
+}
+
+.uts-style-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.uts-style-pill {
+  min-height: 34px;
+  padding: 6px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 240ms var(--ease-spring), color 200ms ease, border-radius 240ms var(--ease-spring), transform 200ms var(--ease-spring);
+}
+
+.uts-style-pill:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover-strong);
+}
+
+.uts-style-pill.active {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border-color: transparent;
+}
+
+.uts-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.uts-picker-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 4px 12px 4px 6px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.uts-picker-pill input[type="color"] {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 999px;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.uts-picker-pill input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.uts-picker-pill input[type="color"]::-webkit-color-swatch {
+  border: 1.5px solid var(--border-strong);
+  border-radius: 999px;
+}
+
+.uts-action-pill {
+  flex: 1;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 240ms var(--ease-spring), color 200ms ease, transform 200ms var(--ease-spring);
+}
+
+.uts-action-pill:hover {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.uts-action-pill.primary {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border-color: transparent;
+}
+
+.uts-action-pill.primary:hover {
+  background: var(--accent-hover);
+  color: var(--md-on-primary);
+}
+
+.uts-action-pill:active {
+  transform: scale(0.95);
+}
+
+@media (max-width: 680px) {
+  .universal-theme-sheet {
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: auto;
+    transform-origin: bottom center;
+  }
+}
+
+/* 4. Universal Rainbow Hue Slider (Android QS Brightness Bar Geometry) */
+.m3-hue-card {
+  padding: 14px 16px;
+  border-radius: 26px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 12px;
+}
+
+.m3-hue-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 26px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    #ef4444 0%,
+    #f97316 14%,
+    #eab308 26%,
+    #22c55e 40%,
+    #06b6d4 54%,
+    #3b82f6 68%,
+    #8b5cf6 82%,
+    #ec4899 92%,
+    #ef4444 100%
+  );
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  padding: 0 3px;
+  cursor: pointer;
+  outline: none;
+}
+
+.m3-hue-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 3px solid var(--md-primary);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.42);
+  transition: transform 220ms var(--ease-spring);
+}
+
+.m3-hue-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+}
+
+.m3-hue-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 3px solid var(--md-primary);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.42);
+}
+
+/* 5. Upgraded Settings > Appearance Universal Controls */
+.m3-preview-notif-btn {
+  border: none;
+  cursor: pointer;
+  transition: background-color 240ms var(--ease-spring), color 220ms ease, transform 220ms var(--ease-spring);
+}
+
+.m3-preview-notif-btn:hover {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  transform: translateY(-1px);
+}
+
+.m3-preview-notif-btn:active {
+  transform: scale(0.95);
+}
+
+.m3-style-segmented {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--md-outline);
+  gap: 4px;
+}
+
+.m3-style-btn {
+  min-height: 38px;
+  padding: 7px 8px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 260ms var(--ease-spring), color 220ms ease, transform 220ms var(--ease-spring);
+}
+
+.m3-style-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.m3-style-btn.active {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.m3-hex-text-input {
+  width: 82px !important;
+  min-height: 32px !important;
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  background: var(--bg-input) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--text-primary) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.m3-seed-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 680px) {
+  .m3-seed-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .m3-style-segmented {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: 22px;
+  }
+}
+
+/* 6. True #000000 AMOLED Black OLED Canvas & Crisp Elevation Polish */
+[data-theme="amoled"] body,
+[data-theme="amoled"] .app-shell,
+[data-theme="amoled"] .guild-rail,
+[data-theme="amoled"] .sidebar,
+[data-theme="amoled"] .main-stage,
+[data-theme="amoled"] .member-sidebar,
+[data-theme="amoled"] .stage-header,
+[data-theme="amoled"] .user-dock,
+[data-theme="amoled"] .auth-screen {
+  background: #000000 !important;
+}
+
+[data-theme="amoled"] .auth-backdrop-mesh {
+  background: radial-gradient(circle at 50% 0%, var(--accent-soft) 0%, transparent 45%), #000000 !important;
+  opacity: 0.72;
+}
+
+[data-theme="amoled"] .modal-card,
+[data-theme="amoled"] .settings-modal,
+[data-theme="amoled"] .settings-modal-xl,
+[data-theme="amoled"] .universal-theme-sheet,
+[data-theme="amoled"] .user-popout,
+[data-theme="amoled"] .emoji-picker,
+[data-theme="amoled"] .expression-picker,
+[data-theme="amoled"] .server-dropdown,
+[data-theme="amoled"] .auth-card {
+  background: #050507;
+  border-color: var(--border-strong);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="amoled"] .guild-rail,
+[data-theme="amoled"] .sidebar,
+[data-theme="amoled"] .member-sidebar,
+[data-theme="amoled"] .stage-header,
+[data-theme="amoled"] .user-dock {
+  border-color: var(--border-hairline);
+}
+
+/* Preserve full accessibility for prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+

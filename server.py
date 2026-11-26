@@ -869,7 +869,7 @@ def init_db():
 
         conn.commit()
 
-        # Bootstrap default Localcord Community Hub (auto-join enabled so first LAN users land cleanly)
+        # Bootstrap default NetPyS Community Hub (auto-join enabled so first LAN users land cleanly)
         c.execute("SELECT COUNT(*) FROM servers")
         if c.fetchone()[0] == 0:
             c.execute("SELECT id FROM users WHERE username = 'localcord_host'")
@@ -882,8 +882,8 @@ def init_db():
                     INSERT INTO users (display_name, username, discriminator, password_hash, salt, avatar_color, banner_color, status, custom_status, bio, created_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
-                    "Localcord Host", "localcord_host", "0001", phash, salt, "#5865F2", "#3B46C4",
-                    "online", "Hosting Localcord on Wi-Fi",
+                    "NetPyS Host", "localcord_host", "0001", phash, salt, "#5B8C6E", "#3B6A50",
+                    "online", "Hosting NetPyS on Wi-Fi",
                     "Local Wi-Fi coordinator running directly on this device.",
                     time.time(),
                 ))
@@ -894,9 +894,9 @@ def init_db():
                 INSERT INTO servers (name, icon, description, banner_color, owner_id, invite_code, require_approval, require_call_permission, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?)
             """, (
-                "Localcord Lobby", "LC",
+                "NetPyS Lobby", "NP",
                 "Open local Wi-Fi lobby with instant auto-join, P2P voice/video calls, and encrypted private channel files.",
-                "#5865F2", sys_id, invite, time.time(),
+                "#5B8C6E", sys_id, invite, time.time(),
             ))
             srv_id = c.lastrowid
             c.execute("INSERT OR IGNORE INTO server_members (server_id, user_id, role, can_call, joined_at) VALUES (?, ?, 'admin', 1, ?)", (srv_id, sys_id, time.time()))
@@ -917,7 +917,7 @@ def init_db():
 
             if general_id:
                 welcome_text = (
-                    "Welcome to **Localcord**! Everything runs 100% offline on your Wi-Fi with "
+                    "Welcome to **NetPyS**! Everything runs 100% offline on your Wi-Fi with "
                     "per-conversation encrypted storage and direct peer-to-peer WebRTC voice & video calls.\n"
                     "> Try `/poll Dinner? | Ramen | Tacos | Pizza`, attach a file right here, or join **Voice & Video Lounge**."
                 )
@@ -1064,7 +1064,7 @@ def user_can_call_in_channel(conn, user_id: int, channel_id: int):
 def wipe_all_server_data():
     """Factory reset preset: deletes all stored channel attachments, database files, and master key, then reinitializes cleanly."""
     global MASTER_KEY
-    broadcast_event("server_wiped", {"message": "All Localcord files and databases have been wiped."})
+    broadcast_event("server_wiped", {"message": "All NetPyS files and databases have been wiped."})
     with SSE_LOCK:
         for t in USER_OFFLINE_TIMERS.values():
             t.cancel()
@@ -2403,7 +2403,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         if not username or len(username) < 2 or len(username) > 24:
             return self.send_text_error(400, "Username must be 2–24 characters (letters, numbers, . _ -)")
         if username == RESET_PRESET_USER.lower():
-            return self.send_text_error(400, "That username is reserved by Localcord")
+            return self.send_text_error(400, "That username is reserved by NetPyS")
         if len(password) < 4:
             return self.send_text_error(400, "Password must be at least 4 characters")
         if confirm_password is not None and password != confirm_password:
@@ -2603,6 +2603,12 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             incoming = data["preferences"]
             if isinstance(incoming.get("theme"), str) and len(incoming["theme"]) <= 32:
                 prefs["theme"] = incoming["theme"]
+            if isinstance(incoming.get("seed_color"), str) and re.match(r"^#[0-9a-fA-F]{6}$", incoming["seed_color"]):
+                prefs["seed_color"] = incoming["seed_color"].upper()
+            if incoming.get("tint_level") in ("subtle", "balanced", "expressive"):
+                prefs["tint_level"] = incoming["tint_level"]
+            if incoming.get("color_style") in ("tonal", "vibrant", "expressive", "monochrome"):
+                prefs["color_style"] = incoming["color_style"]
             if incoming.get("density") in ("cozy", "compact"):
                 prefs["density"] = incoming["density"]
             if "font_size" in incoming:
@@ -2615,6 +2621,8 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 prefs["animate_gifs"] = bool(incoming["animate_gifs"])
             if "sounds_enabled" in incoming:
                 prefs["sounds_enabled"] = bool(incoming["sounds_enabled"])
+            if "sound_enabled" in incoming:
+                prefs["sound_enabled"] = bool(incoming["sound_enabled"])
 
         avatar_url = user.get("avatar_url") or ""
         banner_url = user.get("banner_url") or ""

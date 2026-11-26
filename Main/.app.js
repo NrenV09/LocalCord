@@ -73,12 +73,32 @@
 
   const USER_BADGES = [
     { id: "admin", label: "Server Admin", symbol: "#badge-admin" },
-    { id: "dev", label: "Localcord Developer", symbol: "#badge-dev" },
+    { id: "dev", label: "NetPyS Developer", symbol: "#badge-dev" },
     { id: "early_supporter", label: "Early Supporter", symbol: "#badge-early" },
     { id: "lan_pioneer", label: "LAN Pioneer", symbol: "#badge-pioneer" },
     { id: "booster", label: "Nitro Booster", symbol: "#badge-booster" },
     { id: "bug_hunter", label: "Bug Hunter", symbol: "#badge-bughunter" },
     { id: "verified_host", label: "Verified Wi-Fi Host", symbol: "#badge-host" },
+  ];
+
+  const DEFAULT_M3_SEED = "#5B8C6E";
+  const MATERIAL_YOU_PRESETS = [
+    { id: "sage", name: "Pixel Sage", hex: "#5B8C6E" },
+    { id: "cobalt", name: "Ocean Cobalt", hex: "#4A7CF7" },
+    { id: "indigo", name: "Royal Indigo", hex: "#6366F1" },
+    { id: "lavender", name: "Electric Violet", hex: "#8B5CF6" },
+    { id: "orchid", name: "Orchid", hex: "#D946EF" },
+    { id: "rose", name: "Rose Blossom", hex: "#F43F5E" },
+    { id: "crimson", name: "Crimson Red", hex: "#EF4444" },
+    { id: "coral", name: "Sunset Coral", hex: "#F97316" },
+    { id: "amber", name: "Honey Amber", hex: "#F59E0B" },
+    { id: "gold", name: "Solar Gold", hex: "#EAB308" },
+    { id: "lime", name: "Botanical Lime", hex: "#84CC16" },
+    { id: "emerald", name: "Emerald Mint", hex: "#10B981" },
+    { id: "teal", name: "Lagoon Teal", hex: "#14B8A6" },
+    { id: "cyan", name: "Arctic Cyan", hex: "#06B6D4" },
+    { id: "azure", name: "Sky Azure", hex: "#0EA5E9" },
+    { id: "mono", name: "Monochrome", hex: "#94A3B8" },
   ];
 
   const ROLE_ICON_OPTIONS = [
@@ -120,6 +140,9 @@
     serverRoleStyles: {},        // serverId -> { admin, mod, member }
     preferences: {
       theme: "dark",
+      seed_color: DEFAULT_M3_SEED,
+      tint_level: "balanced",
+      color_style: "tonal",
       density: "cozy",
       font_size: 15,
       animate_gifs: true,
@@ -484,9 +507,9 @@
   }
 
   function initials(name) {
-    const parts = String(name || "LC").trim().split(/\s+/).filter(Boolean);
+    const parts = String(name || "NP").trim().split(/\s+/).filter(Boolean);
     if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-    return String(name || "LC").slice(0, 2).toUpperCase();
+    return String(name || "NP").slice(0, 2).toUpperCase();
   }
 
   function formatTime(ts) {
@@ -612,24 +635,28 @@
     const box = $("toast-container");
     if (!box) return;
     const tone = ["success", "danger", "warning", "info"].includes(kind) ? kind : "info";
-    const duration = Number(opts.duration) > 0 ? Number(opts.duration) : 3600;
+    const duration = Number(opts.duration) > 0 ? Number(opts.duration) : 4000;
     const defaultTitles = {
       success: "Done",
-      danger: "Something went wrong",
+      danger: "Attention Required",
       warning: "Notice",
-      info: "Localcord",
+      info: "Update",
     };
     const icons = {
-      success: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
-      danger: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>`,
-      warning: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-      info: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>`,
+      success: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
+      danger: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>`,
+      warning: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+      info: `<svg width="20" height="20"><use href="#icon-home"/></svg>`,
     };
 
-    // Keep at most 4 stacked notifications visible at once
-    while (box.children.length >= 4) {
+    // Keep at most 3 stacked Android Material You heads-up notifications
+    while (box.children.length >= 3) {
       box.firstElementChild?.remove();
     }
+
+    const appLabel = opts.app || "NetPyS";
+    const timeLabel = opts.time || "now";
+    const heading = opts.title || defaultTitles[tone];
 
     const el = document.createElement("div");
     el.className = `toast-item ${tone}`;
@@ -637,13 +664,18 @@
     el.innerHTML = `
       <div class="toast-icon-badge" aria-hidden="true">${icons[tone]}</div>
       <div class="toast-content">
-        <div class="toast-title">${escapeHtml(opts.title || defaultTitles[tone])}</div>
+        <div class="toast-app-row">
+          <svg class="toast-app-glyph" width="12" height="12" aria-hidden="true"><use href="#icon-home"/></svg>
+          <span class="toast-app-name">${escapeHtml(appLabel)}</span>
+          <span class="toast-meta-dot" aria-hidden="true">·</span>
+          <span class="toast-app-time">${escapeHtml(timeLabel)}</span>
+        </div>
+        <div class="toast-title">${escapeHtml(heading)}</div>
         <div class="toast-message">${escapeHtml(String(msg || ""))}</div>
       </div>
-      <button type="button" class="toast-close-btn" aria-label="Dismiss notification">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      <button type="button" class="toast-close-btn" aria-label="Dismiss notification" title="Dismiss">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
       </button>
-      <div class="toast-progress-track"><div class="toast-progress-bar" style="animation-duration:${duration}ms"></div></div>
     `;
 
     let dismissed = false;
@@ -651,32 +683,93 @@
     let startedAt = Date.now();
     let timer = null;
 
-    const dismiss = () => {
+    const dismiss = (swipeDir = null) => {
       if (dismissed) return;
       dismissed = true;
       if (timer) clearTimeout(timer);
-      el.classList.add("is-leaving");
-      setTimeout(() => el.remove(), 220);
+      if (swipeDir === "right") {
+        el.style.transition = "transform 300ms var(--ease-out), opacity 260ms ease";
+        el.style.transform = "translate3d(115%, 0, 0) scale(0.95)";
+        el.style.opacity = "0";
+      } else if (swipeDir === "left") {
+        el.style.transition = "transform 300ms var(--ease-out), opacity 260ms ease";
+        el.style.transform = "translate3d(-115%, 0, 0) scale(0.95)";
+        el.style.opacity = "0";
+      } else {
+        el.classList.add("is-leaving");
+      }
+      setTimeout(() => el.remove(), 340);
     };
 
     const schedule = (ms) => {
       if (timer) clearTimeout(timer);
       startedAt = Date.now();
-      timer = setTimeout(dismiss, Math.max(200, ms));
+      timer = setTimeout(() => dismiss(), Math.max(250, ms));
     };
+
+    // Authentic Android swipe-up or swipe-sideways to dismiss
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragging = false;
+    let dragDx = 0;
+    let dragDy = 0;
+
+    el.addEventListener("pointerdown", (ev) => {
+      if (ev.target.closest(".toast-close-btn")) return;
+      dragging = true;
+      dragStartX = ev.clientX;
+      dragStartY = ev.clientY;
+      dragDx = 0;
+      dragDy = 0;
+      if (timer) clearTimeout(timer);
+      remaining = Math.max(600, remaining - (Date.now() - startedAt));
+      el.classList.add("is-dragging");
+      try { el.setPointerCapture(ev.pointerId); } catch (_) {}
+    });
+
+    el.addEventListener("pointermove", (ev) => {
+      if (!dragging || dismissed) return;
+      dragDx = ev.clientX - dragStartX;
+      dragDy = Math.min(14, ev.clientY - dragStartY);
+      const dist = Math.max(Math.abs(dragDx) / 140, Math.max(0, -dragDy) / 68);
+      el.style.transform = `translate3d(${dragDx}px, ${dragDy}px, 0)`;
+      el.style.opacity = String(Math.max(0.25, 1 - dist * 0.72));
+    });
+
+    const endDrag = () => {
+      if (!dragging || dismissed) return;
+      dragging = false;
+      el.classList.remove("is-dragging");
+      if (dragDy < -34) {
+        dismiss("up");
+        return;
+      }
+      if (Math.abs(dragDx) > 84) {
+        dismiss(dragDx > 0 ? "right" : "left");
+        return;
+      }
+      el.style.transition = "transform 300ms var(--ease-spring), opacity 240ms ease";
+      el.style.transform = "";
+      el.style.opacity = "";
+      setTimeout(() => { el.style.transition = ""; }, 310);
+      schedule(remaining);
+    };
+
+    el.addEventListener("pointerup", endDrag);
+    el.addEventListener("pointercancel", endDrag);
 
     el.querySelector(".toast-close-btn")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
       dismiss();
     });
     el.addEventListener("mouseenter", () => {
-      if (dismissed) return;
+      if (dismissed || dragging) return;
       if (timer) clearTimeout(timer);
-      remaining = Math.max(400, remaining - (Date.now() - startedAt));
+      remaining = Math.max(500, remaining - (Date.now() - startedAt));
       el.classList.add("is-paused");
     });
     el.addEventListener("mouseleave", () => {
-      if (dismissed) return;
+      if (dismissed || dragging) return;
       el.classList.remove("is-paused");
       schedule(remaining);
     });
@@ -780,21 +873,497 @@
   }
 
   // =========================================================================
-  // THEME, DENSITY, FONT SIZE & GIF ANIMATION ENGINE
+  // MATERIAL YOU DYNAMIC COLOR, DENSITY, FONT SIZE & GIF ANIMATION ENGINE
   // =========================================================================
-  function applyTheme(theme, persist = true) {
+  function clampNum(n, min, max) {
+    return Math.min(max, Math.max(min, n));
+  }
+
+  function normalizeHexColor(hex, fallback = DEFAULT_M3_SEED) {
+    const raw = String(hex || "").trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toUpperCase();
+    if (/^[0-9a-fA-F]{6}$/.test(raw)) return `#${raw.toUpperCase()}`;
+    return fallback;
+  }
+
+  function hexToRgb(hex) {
+    const clean = normalizeHexColor(hex).slice(1);
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16),
+    };
+  }
+
+  function hexToHsl(hex) {
+    let { r, g, b } = hexToRgb(hex);
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    let h = 0;
+    let s = 0;
+    const l = (max + min) / 2;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      switch (max) {
+        case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+        case g: h = (b - r) / d + 2; break;
+        case b: h = (r - g) / d + 4; break;
+      }
+      h /= 6;
+    }
+    return { h: Math.round(h * 360), s: Math.round(s * 100), l: Math.round(l * 100) };
+  }
+
+  function hslToHex(h, s, l) {
+    const hh = ((Number(h) % 360) + 360) % 360;
+    const ss = clampNum(Number(s), 0, 100) / 100;
+    const ll = clampNum(Number(l), 0, 100) / 100;
+    const c = (1 - Math.abs(2 * ll - 1)) * ss;
+    const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
+    const m = ll - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (hh < 60) { r = c; g = x; }
+    else if (hh < 120) { r = x; g = c; }
+    else if (hh < 180) { g = c; b = x; }
+    else if (hh < 240) { g = x; b = c; }
+    else if (hh < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const toHex = (v) => Math.round((v + m) * 255).toString(16).padStart(2, "0");
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+  }
+
+  function hslStr(h, s, l) {
+    const hh = ((Math.round(h) % 360) + 360) % 360;
+    return `hsl(${hh}, ${clampNum(Math.round(s), 0, 100)}%, ${clampNum(Number(l.toFixed(1)), 0, 100)}%)`;
+  }
+
+  function hslaStr(h, s, l, a) {
+    const hh = ((Math.round(h) % 360) + 360) % 360;
+    return `hsla(${hh}, ${clampNum(Math.round(s), 0, 100)}%, ${clampNum(Number(l.toFixed(1)), 0, 100)}%, ${a})`;
+  }
+
+  const M3_DYNAMIC_VARS = [
+    "--bg-rail", "--bg-sidebar", "--bg-dock", "--bg-stage", "--bg-members",
+    "--bg-input", "--bg-elevated", "--bg-card", "--bg-code",
+    "--bg-hover", "--bg-hover-strong", "--bg-active", "--bg-msg-hover",
+    "--border-subtle", "--border-hairline", "--border-strong",
+    "--text-primary", "--text-normal", "--text-secondary", "--text-muted", "--text-faint",
+    "--accent", "--accent-hover", "--accent-soft",
+    "--md-primary", "--md-on-primary", "--md-primary-container", "--md-on-primary-container",
+    "--md-secondary-container", "--md-on-secondary-container", "--md-tertiary",
+    "--md-surface-tint", "--md-outline", "--md-notif-bg", "--md-notif-border",
+  ];
+
+  const GRADIENT_THEME_SEEDS = {
+    midnight_blurple: "#7289DA",
+    crimson: "#E11D48",
+    mint: "#10B981",
+    sunset: "#F97316",
+  };
+
+  let lastNonAmoledTheme = "dark";
+
+  function applyMaterialYouPalette(
+    seedHex = state.preferences.seed_color,
+    themeMode = state.preferences.theme,
+    tintLevel = state.preferences.tint_level,
+    persist = true,
+    colorStyle = state.preferences.color_style
+  ) {
+    const seed = normalizeHexColor(seedHex, DEFAULT_M3_SEED);
+    const validTints = ["subtle", "balanced", "expressive"];
+    const tint = validTints.includes(tintLevel) ? tintLevel : "balanced";
+    const validStyles = ["tonal", "vibrant", "expressive", "monochrome"];
+    const style = validStyles.includes(colorStyle) ? colorStyle : "tonal";
+    state.preferences.seed_color = seed;
+    state.preferences.tint_level = tint;
+    state.preferences.color_style = style;
+
+    if (persist) {
+      try {
+        localStorage.setItem("netpys_seed_color", seed);
+        localStorage.setItem("netpys_tint_level", tint);
+        localStorage.setItem("netpys_color_style", style);
+      } catch (_) {}
+    }
+
+    const root = document.documentElement;
+    const isGradientTheme = Boolean(GRADIENT_THEME_SEEDS[themeMode]);
+    const effectiveSeed = isGradientTheme ? GRADIENT_THEME_SEEDS[themeMode] : seed;
+    const { h, s } = hexToHsl(effectiveSeed);
+    const isMono = style === "monochrome" || (s < 10 && style === "tonal");
+    const baseChroma = isMono
+      ? 0
+      : style === "vibrant"
+      ? clampNum(Math.max(s, 68) + 14, 68, 96)
+      : style === "expressive"
+      ? clampNum(Math.max(s, 58) + 10, 58, 92)
+      : clampNum(s, 36, 82);
+    const containerHue = style === "expressive" ? (h + 28) % 360 : h;
+    const tertiaryHue = style === "expressive" ? (h + 56) % 360 : (h + 36) % 360;
+    const tintScale = tint === "subtle" ? 0.55 : (tint === "expressive" ? 1.55 : 1.0);
+    const surfS = isMono ? 0 : clampNum(Math.round(baseChroma * (style === "expressive" ? 0.28 : 0.22) * tintScale), 6, 36);
+
+    if (isGradientTheme) {
+      M3_DYNAMIC_VARS.forEach((v) => root.style.removeProperty(v));
+      const pLight = clampNum(74, 68, 80);
+      root.style.setProperty("--md-primary", hslStr(h, clampNum(baseChroma, 52, 88), pLight));
+      root.style.setProperty("--md-on-primary", hslStr(h, 48, 12));
+      root.style.setProperty("--md-primary-container", hslStr(containerHue, clampNum(baseChroma * 0.72, 28, 66), 26));
+      root.style.setProperty("--md-on-primary-container", hslStr(containerHue, clampNum(baseChroma * 0.6, 22, 76), 92));
+      root.style.setProperty("--md-secondary-container", hslaStr(h, clampNum(baseChroma * 0.65, 22, 55), 55, 0.22));
+      root.style.setProperty("--md-on-secondary-container", hslStr(h, 30, 94));
+      root.style.setProperty("--md-tertiary", hslStr(tertiaryHue, clampNum(baseChroma * 0.75, 36, 78), 76));
+      root.style.setProperty("--md-surface-tint", hslaStr(h, baseChroma, 70, 0.08));
+      root.style.setProperty("--md-outline", hslaStr(h, 28, 72, 0.26));
+      root.style.setProperty("--md-notif-bg", hslStr(h, clampNum(surfS + 10, 18, 36), 14));
+      root.style.setProperty("--md-notif-border", hslaStr(h, 42, 74, 0.22));
+    } else if (themeMode === "light") {
+      const lightSurfS = isMono ? 0 : clampNum(Math.round(baseChroma * 0.34 * tintScale), 8, 44);
+      const primary = isMono ? "#141417" : hslStr(h, clampNum(baseChroma, 38, 84), 38);
+      const primaryHover = isMono ? "#2B2B31" : hslStr(h, clampNum(baseChroma + 4, 42, 88), 32);
+      const primaryContainer = isMono ? "#E4E4E8" : hslStr(containerHue, clampNum(baseChroma * 0.85, 26, 80), 87);
+      const onPrimaryContainer = isMono ? "#111114" : hslStr(containerHue, clampNum(baseChroma * 0.7, 24, 68), 14);
+      const secondaryContainer = isMono ? "#EAEAEF" : hslStr(h, clampNum(baseChroma * 0.45, 16, 48), 88);
+      const onSecondaryContainer = isMono ? "#141417" : hslStr(h, clampNum(baseChroma * 0.42, 16, 46), 15);
+
+      root.style.setProperty("--bg-rail", hslStr(h, lightSurfS, 91.5));
+      root.style.setProperty("--bg-dock", hslStr(h, lightSurfS, 93));
+      root.style.setProperty("--bg-sidebar", hslStr(h, lightSurfS, 94.6));
+      root.style.setProperty("--bg-members", hslStr(h, lightSurfS, 94.6));
+      root.style.setProperty("--bg-stage", hslStr(h, Math.round(lightSurfS * 0.72), 98.4));
+      root.style.setProperty("--bg-input", hslStr(h, lightSurfS, 92.6));
+      root.style.setProperty("--bg-card", hslStr(h, lightSurfS, 94));
+      root.style.setProperty("--bg-elevated", hslStr(h, Math.round(lightSurfS * 0.65), 99));
+      root.style.setProperty("--bg-code", hslStr(h, lightSurfS, 93.2));
+      root.style.setProperty("--bg-hover", hslaStr(h, isMono ? 0 : 30, 18, 0.06));
+      root.style.setProperty("--bg-hover-strong", hslaStr(h, isMono ? 0 : 30, 18, 0.1));
+      root.style.setProperty("--bg-active", secondaryContainer);
+      root.style.setProperty("--bg-msg-hover", hslaStr(h, isMono ? 0 : 30, 20, 0.035));
+
+      root.style.setProperty("--border-subtle", hslaStr(h, isMono ? 0 : 24, 24, 0.1));
+      root.style.setProperty("--border-hairline", hslaStr(h, isMono ? 0 : 24, 24, 0.12));
+      root.style.setProperty("--border-strong", hslaStr(h, isMono ? 0 : 24, 24, 0.2));
+
+      root.style.setProperty("--text-primary", hslStr(h, Math.min(20, surfS), 11));
+      root.style.setProperty("--text-normal", hslStr(h, Math.min(18, surfS), 20));
+      root.style.setProperty("--text-secondary", hslStr(h, Math.min(16, surfS), 33));
+      root.style.setProperty("--text-muted", hslStr(h, Math.min(14, surfS), 43));
+      root.style.setProperty("--text-faint", hslStr(h, Math.min(12, surfS), 54));
+
+      root.style.setProperty("--accent", primary);
+      root.style.setProperty("--accent-hover", primaryHover);
+      root.style.setProperty("--accent-soft", hslaStr(h, baseChroma, 44, 0.15));
+      root.style.setProperty("--md-primary", primary);
+      root.style.setProperty("--md-on-primary", "#FFFFFF");
+      root.style.setProperty("--md-primary-container", primaryContainer);
+      root.style.setProperty("--md-on-primary-container", onPrimaryContainer);
+      root.style.setProperty("--md-secondary-container", secondaryContainer);
+      root.style.setProperty("--md-on-secondary-container", onSecondaryContainer);
+      root.style.setProperty("--md-tertiary", isMono ? "#52525B" : hslStr(tertiaryHue, clampNum(baseChroma * 0.75, 34, 76), 40));
+      root.style.setProperty("--md-surface-tint", hslaStr(h, baseChroma, 44, 0.08));
+      root.style.setProperty("--md-outline", hslaStr(h, isMono ? 0 : 20, 34, 0.34));
+      root.style.setProperty("--md-notif-bg", hslStr(h, clampNum(Math.round(lightSurfS * 0.85), 0, 36), 96.8));
+      root.style.setProperty("--md-notif-border", hslaStr(h, isMono ? 0 : 28, 30, 0.14));
+    } else if (themeMode === "amoled") {
+      // TRUE AMOLED PITCH BLACK (#000000 OLED canvas + crisp universal Material You accents)
+      const amoledSurfS = isMono ? 0 : clampNum(Math.round(surfS * 0.72), 4, 24);
+      const primary = isMono ? "#FFFFFF" : hslStr(h, clampNum(baseChroma + 4, 48, 92), 75);
+      const primaryHover = isMono ? "#E4E4E7" : hslStr(h, clampNum(baseChroma + 8, 52, 96), 81);
+      const primaryContainer = isMono ? "#1E1E22" : hslStr(containerHue, clampNum(baseChroma * 0.72, 26, 64), 21);
+      const onPrimaryContainer = isMono ? "#FAFAFA" : hslStr(containerHue, clampNum(baseChroma * 0.65, 22, 78), 93);
+      const secondaryContainer = isMono ? "#18181B" : hslStr(h, clampNum(baseChroma * 0.48, 16, 44), 14);
+      const onSecondaryContainer = isMono ? "#F4F4F5" : hslStr(h, clampNum(baseChroma * 0.38, 14, 46), 92);
+
+      root.style.setProperty("--bg-rail", "#000000");
+      root.style.setProperty("--bg-dock", "#000000");
+      root.style.setProperty("--bg-sidebar", "#000000");
+      root.style.setProperty("--bg-members", "#000000");
+      root.style.setProperty("--bg-stage", "#000000");
+      root.style.setProperty("--bg-code", "#050507");
+      root.style.setProperty("--bg-card", isMono ? "#0C0C0E" : hslStr(h, amoledSurfS, 5.2));
+      root.style.setProperty("--bg-input", isMono ? "#111114" : hslStr(h, clampNum(amoledSurfS + 3, 4, 28), 7.2));
+      root.style.setProperty("--bg-elevated", "#050507");
+      root.style.setProperty("--bg-hover", hslaStr(h, isMono ? 0 : 28, 86, 0.08));
+      root.style.setProperty("--bg-hover-strong", hslaStr(h, isMono ? 0 : 28, 86, 0.14));
+      root.style.setProperty("--bg-active", secondaryContainer);
+      root.style.setProperty("--bg-msg-hover", hslaStr(h, isMono ? 0 : 26, 84, 0.04));
+
+      root.style.setProperty("--border-subtle", hslaStr(h, isMono ? 0 : 24, 72, 0.14));
+      root.style.setProperty("--border-hairline", hslaStr(h, isMono ? 0 : 22, 68, 0.15));
+      root.style.setProperty("--border-strong", hslaStr(h, isMono ? 0 : 26, 76, 0.25));
+
+      root.style.setProperty("--text-primary", isMono ? "#FFFFFF" : hslStr(h, Math.min(16, amoledSurfS), 96));
+      root.style.setProperty("--text-normal", isMono ? "#E4E4E7" : hslStr(h, Math.min(14, amoledSurfS), 89));
+      root.style.setProperty("--text-secondary", isMono ? "#A1A1AA" : hslStr(h, Math.min(12, amoledSurfS), 74));
+      root.style.setProperty("--text-muted", isMono ? "#71717A" : hslStr(h, Math.min(10, amoledSurfS), 57));
+      root.style.setProperty("--text-faint", isMono ? "#52525B" : hslStr(h, Math.min(8, amoledSurfS), 44));
+
+      root.style.setProperty("--accent", primary);
+      root.style.setProperty("--accent-hover", primaryHover);
+      root.style.setProperty("--accent-soft", hslaStr(h, baseChroma, 70, 0.22));
+      root.style.setProperty("--md-primary", primary);
+      root.style.setProperty("--md-on-primary", isMono ? "#000000" : hslStr(h, clampNum(baseChroma * 0.55, 24, 58), 10));
+      root.style.setProperty("--md-primary-container", primaryContainer);
+      root.style.setProperty("--md-on-primary-container", onPrimaryContainer);
+      root.style.setProperty("--md-secondary-container", secondaryContainer);
+      root.style.setProperty("--md-on-secondary-container", onSecondaryContainer);
+      root.style.setProperty("--md-tertiary", isMono ? "#D4D4D8" : hslStr(tertiaryHue, clampNum(baseChroma * 0.78, 36, 80), 76));
+      root.style.setProperty("--md-surface-tint", hslaStr(h, baseChroma, 72, 0.09));
+      root.style.setProperty("--md-outline", hslaStr(h, isMono ? 0 : 22, 68, 0.36));
+      root.style.setProperty("--md-notif-bg", isMono ? "#09090B" : hslStr(h, clampNum(amoledSurfS + 6, 6, 26), 6.2));
+      root.style.setProperty("--md-notif-border", isMono ? "rgba(255, 255, 255, 0.18)" : hslaStr(h, clampNum(baseChroma * 0.5, 18, 56), 72, 0.28));
+    } else {
+      // Material You Dark (default): rich tonal surface ladder tinted by seed hue
+      const primary = isMono ? "#F4F4F5" : hslStr(h, clampNum(baseChroma, 42, 88), 75);
+      const primaryHover = isMono ? "#FFFFFF" : hslStr(h, clampNum(baseChroma + 4, 46, 92), 81);
+      const primaryContainer = isMono ? "#2A2A30" : hslStr(containerHue, clampNum(baseChroma * 0.64, 22, 60), 27);
+      const onPrimaryContainer = isMono ? "#FAFAFA" : hslStr(containerHue, clampNum(baseChroma * 0.58, 22, 74), 92);
+      const secondaryContainer = isMono ? "#25252B" : hslStr(h, clampNum(baseChroma * 0.42, 14, 42), 23);
+      const onSecondaryContainer = isMono ? "#F4F4F5" : hslStr(h, clampNum(baseChroma * 0.34, 14, 44), 91);
+
+      root.style.setProperty("--bg-rail", hslStr(h, surfS, 8.2));
+      root.style.setProperty("--bg-dock", hslStr(h, surfS, 10.2));
+      root.style.setProperty("--bg-sidebar", hslStr(h, surfS, 11.4));
+      root.style.setProperty("--bg-members", hslStr(h, surfS, 11.4));
+      root.style.setProperty("--bg-stage", hslStr(h, surfS, 13.4));
+      root.style.setProperty("--bg-input", hslStr(h, clampNum(surfS + 3, 0, 36), 17.5));
+      root.style.setProperty("--bg-card", hslStr(h, clampNum(surfS + 2, 0, 34), 16.2));
+      root.style.setProperty("--bg-elevated", hslStr(h, clampNum(surfS + 2, 0, 34), 15.2));
+      root.style.setProperty("--bg-code", hslStr(h, surfS, 9.4));
+      root.style.setProperty("--bg-hover", hslaStr(h, isMono ? 0 : 28, 86, 0.065));
+      root.style.setProperty("--bg-hover-strong", hslaStr(h, isMono ? 0 : 28, 86, 0.11));
+      root.style.setProperty("--bg-active", secondaryContainer);
+      root.style.setProperty("--bg-msg-hover", hslaStr(h, isMono ? 0 : 26, 86, 0.032));
+
+      root.style.setProperty("--border-subtle", hslaStr(h, isMono ? 0 : 26, 82, 0.08));
+      root.style.setProperty("--border-hairline", hslaStr(h, isMono ? 0 : 26, 80, 0.095));
+      root.style.setProperty("--border-strong", hslaStr(h, isMono ? 0 : 26, 82, 0.18));
+
+      root.style.setProperty("--text-primary", hslStr(h, Math.min(20, surfS), 94));
+      root.style.setProperty("--text-normal", hslStr(h, Math.min(18, surfS), 87));
+      root.style.setProperty("--text-secondary", hslStr(h, Math.min(16, surfS), 74));
+      root.style.setProperty("--text-muted", hslStr(h, Math.min(14, surfS), 60));
+      root.style.setProperty("--text-faint", hslStr(h, Math.min(12, surfS), 47));
+
+      root.style.setProperty("--accent", primary);
+      root.style.setProperty("--accent-hover", primaryHover);
+      root.style.setProperty("--accent-soft", hslaStr(h, baseChroma, 72, 0.18));
+      root.style.setProperty("--md-primary", primary);
+      root.style.setProperty("--md-on-primary", isMono ? "#09090B" : hslStr(h, clampNum(baseChroma * 0.55, 22, 56), 13));
+      root.style.setProperty("--md-primary-container", primaryContainer);
+      root.style.setProperty("--md-on-primary-container", onPrimaryContainer);
+      root.style.setProperty("--md-secondary-container", secondaryContainer);
+      root.style.setProperty("--md-on-secondary-container", onSecondaryContainer);
+      root.style.setProperty("--md-tertiary", isMono ? "#D4D4D8" : hslStr(tertiaryHue, clampNum(baseChroma * 0.72, 34, 76), 77));
+      root.style.setProperty("--md-surface-tint", hslaStr(h, baseChroma, 74, 0.08));
+      root.style.setProperty("--md-outline", hslaStr(h, isMono ? 0 : 22, 74, 0.28));
+      root.style.setProperty("--md-notif-bg", hslStr(h, clampNum(surfS + 6, 0, 34), 17.5));
+      root.style.setProperty("--md-notif-border", hslaStr(h, isMono ? 0 : 32, 76, 0.2));
+    }
+
+    updateMaterialYouUi(effectiveSeed, themeMode, tint, style);
+  }
+
+  function updateMaterialYouUi(seed, themeMode, tint, style = state.preferences.color_style || "tonal") {
+    const modeNames = {
+      dark: "Material Dark",
+      light: "Material Light",
+      amoled: "AMOLED Black",
+      midnight_blurple: "Midnight Indigo",
+      crimson: "Crimson Velvet",
+      mint: "Emerald Sage",
+      sunset: "Terracotta Dusk",
+    };
+    const tintDescs = {
+      subtle: "Subtle neutral surfaces",
+      balanced: "Balanced Material You wash",
+      expressive: "Expressive chromatic surfaces",
+    };
+    const styleDescs = {
+      tonal: "Balanced Material You dynamic palette",
+      vibrant: "Rich high-chroma jewel tones across tiles",
+      expressive: "Bold complementary hue shifts for containers",
+      monochrome: "Pure achromatic monochrome contrast",
+    };
+
+    const { h } = hexToHsl(seed);
+    const hexInput = $("m3-custom-seed-input");
+    const hexTextInput = $("m3-custom-hex-text");
+    const hueSlider = $("m3-hue-slider");
+    const hueReadout = $("m3-hue-readout");
+    const caption = $("m3-preview-caption");
+    const tintDesc = $("m3-tint-desc");
+    const styleDesc = $("m3-style-desc");
+    const amoledToggle = $("appearance-amoled-toggle");
+
+    if (hexInput && hexInput.value.toUpperCase() !== seed) hexInput.value = seed.toLowerCase();
+    if (hexTextInput && document.activeElement !== hexTextInput) hexTextInput.value = seed;
+    if (hueSlider) hueSlider.value = String(h);
+    if (hueReadout) hueReadout.textContent = `${h}° · ${seed}`;
+    if (caption) caption.textContent = `${modeNames[themeMode] || "Material Dark"} · ${seed}`;
+    if (tintDesc) tintDesc.textContent = tintDescs[tint] || tintDescs.balanced;
+    if (styleDesc) styleDesc.textContent = styleDescs[style] || styleDescs.tonal;
+    if (amoledToggle) amoledToggle.checked = themeMode === "amoled";
+
+    // Sync Quick Universal Color Sheet controls
+    const utsSubtitle = $("uts-subtitle");
+    const utsHexLabel = $("uts-hex-label");
+    const utsHue = $("uts-hue-slider");
+    const utsColorInput = $("uts-color-input");
+    const utsTileAmoled = $("uts-tile-amoled");
+    const utsAmoledState = $("uts-amoled-state");
+    const utsTileLight = $("uts-tile-light");
+    const utsModeState = $("uts-mode-state");
+
+    if (utsSubtitle) utsSubtitle.textContent = `${modeNames[themeMode] || "Material Dark"} · ${seed}`;
+    if (utsHexLabel) utsHexLabel.textContent = seed;
+    if (utsHue) utsHue.value = String(h);
+    if (utsColorInput && utsColorInput.value.toUpperCase() !== seed) utsColorInput.value = seed.toLowerCase();
+    if (utsTileAmoled) {
+      const isAmoled = themeMode === "amoled";
+      utsTileAmoled.classList.toggle("active", isAmoled);
+      utsTileAmoled.setAttribute("aria-pressed", isAmoled ? "true" : "false");
+      if (utsAmoledState) utsAmoledState.textContent = isAmoled ? "On · #000000 OLED" : "Off · Tap for OLED";
+    }
+    if (utsTileLight) {
+      const isLight = themeMode === "light";
+      utsTileLight.classList.toggle("active", isLight);
+      utsTileLight.setAttribute("aria-pressed", isLight ? "true" : "false");
+      if (utsModeState) utsModeState.textContent = modeNames[themeMode] || "Material Dark";
+    }
+
+    document.querySelectorAll(".m3-mode-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.themeChoice === themeMode);
+    });
+    document.querySelectorAll(".m3-tint-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tintLevel === tint);
+    });
+    document.querySelectorAll(".m3-style-btn, .uts-style-pill").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.colorStyle === style);
+    });
+    document.querySelectorAll(".m3-seed-btn, .uts-swatch-btn").forEach((btn) => {
+      btn.classList.toggle("selected", normalizeHexColor(btn.dataset.seedHex) === seed);
+    });
+  }
+
+  function selectUniversalSeedColor(chosenHex, labelName = "", notify = true) {
+    const cleanHex = normalizeHexColor(chosenHex, DEFAULT_M3_SEED);
+    const isMonoPreset = cleanHex === "#94A3B8" && labelName === "Monochrome";
+    const nextStyle = isMonoPreset
+      ? "monochrome"
+      : (state.preferences.color_style === "monochrome" ? "tonal" : state.preferences.color_style);
+    state.preferences.color_style = nextStyle;
+    const nextMode = GRADIENT_THEME_SEEDS[state.preferences.theme] ? "dark" : state.preferences.theme;
+    if (nextMode !== state.preferences.theme) {
+      applyTheme(nextMode, true, cleanHex);
+    } else {
+      applyMaterialYouPalette(cleanHex, state.preferences.theme, state.preferences.tint_level, true, nextStyle);
+    }
+    syncPreferencesToServer();
+    if (notify) {
+      showToast(
+        `Universal color set to ${labelName || cleanHex}`,
+        "success",
+        { title: "Material You" }
+      );
+    }
+  }
+
+  function openUniversalThemeSheet() {
+    const sheet = $("universal-theme-sheet");
+    if (!sheet) return;
+    sheet.classList.remove("hidden");
+    sheet.classList.add("is-open");
+  }
+
+  function closeUniversalThemeSheet() {
+    const sheet = $("universal-theme-sheet");
+    if (!sheet || sheet.classList.contains("hidden")) return;
+    sheet.classList.remove("is-open");
+    sheet.classList.add("hidden");
+  }
+
+  function toggleUniversalThemeSheet() {
+    const sheet = $("universal-theme-sheet");
+    if (!sheet) return;
+    if (sheet.classList.contains("hidden")) openUniversalThemeSheet();
+    else closeUniversalThemeSheet();
+  }
+
+  function initMaterialYouPicker() {
+    const buildWheelVars = (hex) => {
+      const { h, s } = hexToHsl(hex);
+      const isMono = hex.toUpperCase() === "#94A3B8";
+      const c = isMono ? 0 : clampNum(s, 30, 86);
+      const q1 = isMono ? "#F4F4F5" : hslStr(h, c, 72);
+      const q2 = isMono ? "#3F3F46" : hslStr(h, clampNum(c * 0.72, 18, 64), 34);
+      const q4 = isMono ? "#A1A1AA" : hslStr(h + 36, clampNum(c * 0.72, 24, 72), 68);
+      return `--q1:${q1};--q2:${q2};--q4:${q4};`;
+    };
+
+    const grid = $("m3-seed-grid");
+    if (grid) {
+      grid.innerHTML = MATERIAL_YOU_PRESETS.map((p) => `
+        <button type="button" class="m3-seed-btn" data-seed-hex="${p.hex}" data-seed-name="${escapeAttr(p.name)}" title="${escapeAttr(p.name)} (${p.hex})">
+          <span class="m3-seed-wheel" style="${buildWheelVars(p.hex)}">
+            <span class="m3-seed-check"><svg width="13" height="13"><use href="#icon-check"/></svg></span>
+          </span>
+          <span class="m3-seed-name">${escapeHtml(p.name)}</span>
+        </button>
+      `).join("");
+
+      grid.querySelectorAll(".m3-seed-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectUniversalSeedColor(btn.dataset.seedHex, btn.dataset.seedName || "", true);
+        });
+      });
+    }
+
+    const quickGrid = $("uts-swatch-grid");
+    if (quickGrid) {
+      quickGrid.innerHTML = MATERIAL_YOU_PRESETS.map((p) => `
+        <button type="button" class="uts-swatch-btn" data-seed-hex="${p.hex}" data-seed-name="${escapeAttr(p.name)}" title="${escapeAttr(p.name)} (${p.hex})" aria-label="${escapeAttr(p.name)}">
+          <span class="m3-seed-wheel uts-mini-wheel" style="${buildWheelVars(p.hex)}">
+            <span class="m3-seed-check"><svg width="11" height="11"><use href="#icon-check"/></svg></span>
+          </span>
+        </button>
+      `).join("");
+
+      quickGrid.querySelectorAll(".uts-swatch-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectUniversalSeedColor(btn.dataset.seedHex, btn.dataset.seedName || "", false);
+        });
+      });
+    }
+  }
+
+  function applyTheme(theme, persist = true, overrideSeed = null) {
     const aliasMap = { midnight: "midnight_blurple", obsidian: "mint" };
     const normalized = aliasMap[theme] || theme;
     const valid = ["dark", "amoled", "light", "midnight_blurple", "crimson", "mint", "sunset"];
     const chosen = valid.includes(normalized) ? normalized : "dark";
+    if (chosen !== "amoled") lastNonAmoledTheme = chosen;
     state.preferences.theme = chosen;
     document.documentElement.setAttribute("data-theme", chosen);
     if (persist) {
-      try { localStorage.setItem("localcord_theme", chosen); } catch (_) {}
+      try {
+        localStorage.setItem("netpys_theme", chosen);
+        localStorage.setItem("localcord_theme", chosen);
+      } catch (_) {}
     }
     document.querySelectorAll(".theme-card").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.themeChoice === chosen);
     });
+    applyMaterialYouPalette(
+      overrideSeed || state.preferences.seed_color,
+      chosen,
+      state.preferences.tint_level,
+      persist,
+      state.preferences.color_style
+    );
   }
 
   function applyDensity(density, persist = true) {
@@ -834,7 +1403,13 @@
   }
 
   function applyAllPreferences(prefs = {}, persist = true) {
-    applyTheme(prefs.theme || localStorage.getItem("localcord_theme") || "dark", persist);
+    const storedSeed = prefs.seed_color || localStorage.getItem("netpys_seed_color") || DEFAULT_M3_SEED;
+    const storedTint = prefs.tint_level || localStorage.getItem("netpys_tint_level") || "balanced";
+    const storedStyle = prefs.color_style || localStorage.getItem("netpys_color_style") || "tonal";
+    state.preferences.seed_color = normalizeHexColor(storedSeed, DEFAULT_M3_SEED);
+    state.preferences.tint_level = ["subtle", "balanced", "expressive"].includes(storedTint) ? storedTint : "balanced";
+    state.preferences.color_style = ["tonal", "vibrant", "expressive", "monochrome"].includes(storedStyle) ? storedStyle : "tonal";
+    applyTheme(prefs.theme || localStorage.getItem("netpys_theme") || localStorage.getItem("localcord_theme") || "dark", persist, state.preferences.seed_color);
     applyDensity(prefs.density || localStorage.getItem("localcord_density") || "cozy", persist);
     applyFontSize(prefs.font_size || localStorage.getItem("localcord_font_size") || 15, persist);
     const storedGif = localStorage.getItem("localcord_animate_gifs");
@@ -922,8 +1497,8 @@
       custom_status_emoji: "⚡",
       badges: ["admin", "dev", "early_supporter", "verified_host"],
       status: "online",
-      custom_status: "Hosting Localcord on iPad Wi-Fi",
-      bio: "Principal architect testing **Localcord** offline — *Nitro profile themes*, animated avatar frames, and P2P WebRTC calls.",
+      custom_status: "Hosting NetPyS on iPad Wi-Fi",
+      bio: "Principal architect testing **NetPyS** offline — *Material You dynamic themes*, animated avatar frames, and P2P WebRTC calls.",
       created_at: now - 86400 * 30,
     };
 
@@ -1005,15 +1580,15 @@
     state.servers = [
       {
         id: 101,
-        name: "Localcord Studio",
-        icon: "LS",
+        name: "NetPyS Studio",
+        icon: "NS",
         icon_url: "",
         description: "Protected studio workspace — Admins & Mods approve new members and voice/video call permissions.",
-        banner_color: "#5865F2",
+        banner_color: "#5B8C6E",
         banner_url: "",
         banner_gradient: "linear-gradient(135deg, #312E81 0%, #5865F2 50%, #EC4899 100%)",
         owner_id: me.id,
-        invite_code: "LC2026",
+        invite_code: "NP2026",
         require_approval: 1,
         require_call_permission: 1,
         my_role: "admin",
@@ -1048,7 +1623,7 @@
     ];
 
     state.channels = [
-      { id: 201, server_id: 101, name: "announcements", type: "announcement", category: "INFORMATION", topic: "Official Localcord Wi-Fi studio announcements" },
+      { id: 201, server_id: 101, name: "announcements", type: "announcement", category: "INFORMATION", topic: "Official NetPyS Wi-Fi studio announcements" },
       { id: 202, server_id: 101, name: "general", type: "text", category: "TEXT CHANNELS", topic: "Main studio chat — click any avatar for Nitro popouts, decorations, notes & quick DM" },
       { id: 203, server_id: 101, name: "design-critique", type: "text", category: "TEXT CHANNELS", topic: "Private channel assets & screenshots" },
       { id: 204, server_id: 101, name: "Studio Voice & Video", type: "voice", category: "VOICE CHANNELS", topic: "Direct Wi-Fi P2P WebRTC audio & video room" },
@@ -1118,10 +1693,10 @@
     // ALL created servers shown on Discover LAN Servers
     demoStore.discover = [
       {
-        id: 101, name: "Localcord Studio", icon: "LS", icon_url: "",
+        id: 101, name: "NetPyS Studio", icon: "NS", icon_url: "",
         description: "Protected studio workspace — Admins & Mods approve new members.",
-        banner_color: "#5865F2", banner_url: "", banner_gradient: "linear-gradient(135deg, #312E81 0%, #5865F2 50%, #EC4899 100%)",
-        invite_code: "LC2026", require_approval: 1,
+        banner_color: "#5B8C6E", banner_url: "", banner_gradient: "linear-gradient(135deg, #312E81 0%, #5865F2 50%, #EC4899 100%)",
+        invite_code: "NP2026", require_approval: 1,
         owner_display_name: me.display_name, owner_username: me.username,
         member_count: 4, joined: 1, pending_request: 0,
       },
@@ -1151,15 +1726,15 @@
       },
     ];
 
-    const demoArchImg = makeSvgDataImage("Localcord P2P Architecture", "Zero-server-relay WebRTC audio/video over Wi-Fi", "#4752C4", "#111827");
-    const demoDmChecklist = makeTextDataUrl("Localcord Private DM Checklist\n- P2P WebRTC calls tested\n- Scoped file download verified\n- Approval toggle tested\n");
+    const demoArchImg = makeSvgDataImage("NetPyS P2P Architecture", "Zero-server-relay WebRTC audio/video over Wi-Fi", "#3B6A50", "#111815");
+    const demoDmChecklist = makeTextDataUrl("NetPyS Private DM Checklist\n- P2P WebRTC calls tested\n- Scoped file download verified\n- Material You themes verified\n");
 
     demoStore.messagesByChannel = {
       201: [
         {
           id: 5001, channel_id: 201, user_id: me.id, display_name: me.display_name, username: me.username,
           discriminator: me.discriminator, avatar_color: me.avatar_color, pinned: 1, edited: 0, created_at: now - 7200,
-          content: "Welcome to **Localcord Studio**! Global file sharing is disabled — every file uploaded inside a channel or DM is **strictly private** to that conversation.\n> Open **Server Settings & Access** in the top-left server menu to approve **Priya Nair**'s join request or toggle auto-join.",
+          content: "Welcome to **NetPyS Studio**! Global file sharing is disabled — every file uploaded inside a channel or DM is **strictly private** to that conversation.\n> Open **Server Settings & Access** in the top-left server menu to approve **Priya Nair**'s join request or toggle auto-join.",
           reactions: [{ user_id: maya.id, emoji: "🔥" }, { user_id: jordan.id, emoji: "✅" }],
           poll: null, reply_preview: null, attachment: null,
         },
@@ -1168,11 +1743,11 @@
         {
           id: 5010, channel_id: 202, user_id: maya.id, display_name: maya.display_name, username: maya.username,
           discriminator: maya.discriminator, avatar_color: maya.avatar_color, pinned: 1, edited: 0, created_at: now - 3200,
-          content: "Uploaded the **Localcord P2P topology** diagram right here in `#general`. Notice the direct **Download** button attached only to this channel (and in the paperclip button up top)!",
+          content: "Uploaded the **NetPyS P2P topology** diagram right here in `#general`. Notice the direct **Download** button attached only to this channel (and in the paperclip button up top)!",
           reactions: [{ user_id: me.id, emoji: "🚀" }, { user_id: devon.id, emoji: "👍" }],
           poll: null, reply_preview: null,
           attachment: {
-            id: 7001, filename: "localcord-p2p-topology.svg", filesize: 4280,
+            id: 7001, filename: "netpys-p2p-topology.svg", filesize: 4280,
             filetype: "image/svg+xml", url: demoArchImg, download_url: demoArchImg,
             uploader_id: maya.id, display_name: maya.display_name, created_at: now - 3200,
           },
@@ -1183,7 +1758,7 @@
           content: "Confirmed zero server CPU load during P2P calls because `RTCPeerConnection({ iceServers: [] })` routes media directly device-to-device on Wi-Fi:\n```js\nconst pc = new RTCPeerConnection({ iceServers: [] });\n```",
           reactions: [{ user_id: maya.id, emoji: "⚡" }],
           poll: null,
-          reply_preview: { id: 5010, display_name: maya.display_name, username: maya.username, avatar_color: maya.avatar_color, content: "Uploaded the Localcord P2P topology diagram right here in #general." },
+          reply_preview: { id: 5010, display_name: maya.display_name, username: maya.username, avatar_color: maya.avatar_color, content: "Uploaded the NetPyS P2P topology diagram right here in #general." },
           attachment: null,
         },
         {
@@ -1192,7 +1767,7 @@
           content: `Hey @${me.username} — click **Studio Voice & Video** on the left to test the P2P call stage, or vote below:`,
           reactions: [],
           poll: {
-            id: 801, message_id: 5012, question: "Which Localcord server setting should be default?",
+            id: 801, message_id: 5012, question: "Which NetPyS server setting should be default?",
             options: ["Require Admin/Mod Approval", "Open Auto-Join on LAN", "Invite Code Only"],
             votes: { "0": [me.id, maya.id], "1": [jordan.id], "2": [devon.id] },
             closed: 0,
@@ -1301,7 +1876,7 @@
     };
 
     state.customEmojis = [
-      { id: 701, server_id: 101, name: "localcord", url: makeOfflineBadgeImg("LC", "#5865F2", "#8B5CF6", "LC"), animated: false },
+      { id: 701, server_id: 101, name: "netpys", url: makeOfflineBadgeImg("NP", "#4F8A6E", "#1B9AAA", "NP"), animated: false },
       { id: 702, server_id: 101, name: "lan_bolt", url: makeOfflineBadgeImg("LAN", "#0EA5E9", "#10B981", "⚡"), animated: false },
       { id: 703, server_id: 101, name: "gg_win", url: makeOfflineBadgeImg("WIN", "#F59E0B", "#EF4444", "GG"), animated: false },
       { id: 704, server_id: 101, name: "party_star", url: makeOfflineBadgeImg("HYPE", "#EC4899", "#8B5CF6", "★"), animated: false },
@@ -1336,7 +1911,7 @@
         {
           id: 5007, channel_id: 202, user_id: maya.id, display_name: maya.display_name, username: maya.username,
           discriminator: maya.discriminator, avatar_color: maya.avatar_color, created_at: now - 160,
-          content: "Try typing `:localcord:` or `:lan_bolt:` right in the composer :localcord: :lan_bolt: — also here's a quick offline audio test clip:",
+          content: "Try typing `:netpys:` or `:lan_bolt:` right in the composer :netpys: :lan_bolt: — also here's a quick offline audio test clip:",
           reactions: [{ user_id: devon.id, emoji: "🔥" }], poll: null, reply_preview: null,
           attachment: {
             id: 6102, filename: "lan_synth_check.wav", filesize: 24800, filetype: "audio/wav",
@@ -1378,12 +1953,12 @@
     updateDemoIndicators();
     renderAll();
     selectHome("friends");
-    showToast("Localcord Networkless UI Demo Mode active", "success", { title: "Demo Mode Ready" });
+    showToast("NetPyS Networkless UI Demo Mode active", "success", { title: "Demo Mode Ready" });
   }
 
   function updateDemoIndicators() {
     $("demo-mode-strip").classList.toggle("hidden", !state.demoMode || state.demoBannerDismissed);
-    $("runtime-mode-label").textContent = state.demoMode ? "Offline UI Demo Mode (Zero Network)" : "Live Localcord LAN Server";
+    $("runtime-mode-label").textContent = state.demoMode ? "Offline UI Demo Mode (Zero Network)" : "Live NetPyS LAN Server";
     $("btn-settings-toggle-demo").textContent = state.demoMode ? "Exit Demo to Auth Screen" : "Switch to UI Demo Mode";
     $("btn-settings-reset-demo").classList.toggle("hidden", !state.demoMode);
   }
@@ -1392,6 +1967,7 @@
   // BOOTSTRAP & SSE (LIVE LAN MODE)
   // =========================================================================
   async function boot() {
+    initMaterialYouPicker();
     applyAllPreferences({}, false);
     initColorSwatches();
     initCosmeticPickers();
@@ -2153,7 +2729,7 @@
       }
       scroller.innerHTML = html;
     } else {
-      headerTitle.textContent = "Localcord";
+      headerTitle.textContent = "NetPyS";
       chevron.classList.add("hidden");
       $("server-dropdown").classList.add("hidden");
       bannerWrap.classList.remove("has-banner");
@@ -2314,7 +2890,7 @@
       const iconId = ch.type === "announcement" ? "#icon-megaphone" : "#icon-hash";
       $("stage-icon").innerHTML = `<use href="${iconId}"/>`;
       $("stage-title").textContent = ch.name;
-      $("stage-topic").textContent = ch.topic || "Encrypted Localcord channel";
+      $("stage-topic").textContent = ch.topic || "Encrypted NetPyS channel";
       $("composer-input").placeholder = `Message #${ch.name}`;
       $("btn-dm-voice-call").classList.add("hidden");
       $("btn-dm-video-call").classList.add("hidden");
@@ -2395,7 +2971,7 @@
           <div class="channel-welcome-hero">
             <div class="welcome-badge-circle"><svg width="32" height="32"><use href="${iconId}"/></svg></div>
             <h3>Welcome to #${escapeHtml(ch.name)}!</h3>
-            <p>${escapeHtml(ch.topic || "Start of encrypted conversation history on Localcord.")}</p>
+            <p>${escapeHtml(ch.topic || "Start of encrypted conversation history on NetPyS.")}</p>
           </div>
         `;
       }
@@ -2509,7 +3085,7 @@
         const isFav = isGifFavoritedByUrl(msg.gif_url);
         html += `
           <div class="msg-gif-wrap">
-            <img class="msg-gif-img" src="${gUrl}" alt="LAN GIF" data-lightbox-src="${gUrl}" data-lightbox-dl="${gUrl}" data-lightbox-name="localcord-gif" data-lightbox-gif="1" />
+            <img class="msg-gif-img" src="${gUrl}" alt="LAN GIF" data-lightbox-src="${gUrl}" data-lightbox-dl="${gUrl}" data-lightbox-name="netpys-gif" data-lightbox-gif="1" />
             <span class="msg-gif-badge">GIF</span>
             <button type="button" class="gif-star-btn ${isFav ? "is-fav" : ""}" data-fav-gif-url="${gUrl}" title="${isFav ? "Remove from Favorite GIFs" : "Add to Favorite GIFs"}" aria-label="Favorite GIF">
               <svg width="15" height="15"><use href="${isFav ? "#icon-star-filled" : "#icon-star"}"/></svg>
@@ -4193,7 +4769,7 @@
     }
 
     $("full-prof-bio").innerHTML = merged.bio ? renderMarkdown(merged.bio) : `<span style="color:var(--text-muted);">No bio set yet.</span>`;
-    $("full-prof-since").textContent = merged.created_at ? formatDateHeader(merged.created_at) : "Localcord Member";
+    $("full-prof-since").textContent = merged.created_at ? formatDateHeader(merged.created_at) : "NetPyS Member";
 
     const rolesHtml = buildRolePillsHtml(merged);
     $("full-prof-roles-section").classList.toggle("hidden", !rolesHtml);
@@ -4238,7 +4814,7 @@
             <div class="mutual-server-icon" style="background:${escapeAttr(s.banner_color || "#5865F2")}">${iconInner}</div>
             <div class="mutual-server-meta">
               <strong>${escapeHtml(s.name)}</strong>
-              <span>${escapeHtml(s.nickname ? `Nickname: ${s.nickname}` : (s.description || "Localcord Server"))}</span>
+              <span>${escapeHtml(s.nickname ? `Nickname: ${s.nickname}` : (s.description || "NetPyS Server"))}</span>
             </div>
           </button>
         `;
@@ -4347,7 +4923,7 @@
       body.innerHTML = `
         <div class="add-friend-panel">
           <h3>Add Friend on Wi-Fi</h3>
-          <p>Enter their Localcord @username or Display Name to connect.</p>
+          <p>Enter their NetPyS @username or Display Name to connect.</p>
           <form id="form-add-friend" class="add-friend-bar">
             <input id="add-friend-input" type="text" placeholder="e.g. @maya_lin" required />
             <button type="submit" class="btn-primary compact">Send Request</button>
@@ -4544,7 +5120,7 @@
               ${badgeHtml}
               <span class="discover-owner-tag">Host: ${escapeHtml(s.owner_display_name || s.owner_username || "Admin")}</span>
             </div>
-            <p>${escapeHtml(s.description || "Localcord Wi-Fi community server.")}</p>
+            <p>${escapeHtml(s.description || "NetPyS Wi-Fi community server.")}</p>
             <div class="discover-card-foot">
               <span>${s.member_count || 1} ${(s.member_count || 1) === 1 ? "member" : "members"}</span>
               ${actionBtn}
@@ -4906,7 +5482,7 @@
       el.classList.add("hidden");
       el.classList.remove("is-closing");
       modalCloseTimers.delete(id);
-    }, 155);
+    }, 280);
     modalCloseTimers.set(id, t);
   }
 
@@ -5120,7 +5696,7 @@
       decoGrid.innerHTML = AVATAR_DECORATIONS.map((d) => `
         <button type="button" class="decoration-choice-btn" data-deco="${escapeAttr(d.id)}">
           <div class="avatar-wrap size-40">
-            <div class="avatar-circle" style="background:var(--accent);color:#ffffff;font-size:13px;">LC</div>
+            <div class="avatar-circle" style="background:var(--md-primary-container, var(--accent));color:var(--md-on-primary-container, #ffffff);font-size:13px;">NP</div>
             ${d.id ? `<span class="avatar-decoration-ring deco-${escapeAttr(d.id)}"></span>` : ""}
           </div>
           <span>${escapeHtml(d.label)}</span>
@@ -6061,7 +6637,7 @@
     $("lightbox-caption").textContent = state.lightbox.caption;
     const dl = $("lightbox-download");
     dl.href = isSafeMediaUrl(dlUrl || src) ? (dlUrl || src) : src;
-    dl.setAttribute("download", caption || "localcord-image");
+    dl.setAttribute("download", caption || "netpys-image");
     setLightboxZoom(1);
     updateLightboxFavUi();
     openModal("lightboxModal");
@@ -6080,7 +6656,6 @@
       const un = $("reg-username").value.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
       $("reg-preview-display").textContent = dn || "Your Name";
       $("reg-preview-handle").textContent = `@${un || "username"}`;
-      $("reg-preview-avatar").textContent = initials(dn || un || "LC");
     };
     $("reg-display-name").addEventListener("input", updateRegPreview);
     $("reg-username").addEventListener("input", updateRegPreview);
@@ -6206,8 +6781,8 @@
             avatar_color: "#5865F2",
             banner_color: "#4752C4",
             status: "online",
-            custom_status: "New on Localcord",
-            bio: "Created via Localcord 3-column registration.",
+            custom_status: "New on NetPyS",
+            bio: "Created via NetPyS 3-column registration.",
             created_at: Math.floor(Date.now() / 1000),
           });
           return;
@@ -7546,6 +8121,26 @@
       showToast(state.soundEnabled ? "UI & notification sounds enabled" : "UI & notification sounds muted", "info");
     });
 
+    $("btn-quick-theme")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleUniversalThemeSheet();
+    });
+    document.querySelectorAll(".js-open-theme-sheet").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleUniversalThemeSheet();
+      });
+    });
+    $("btn-close-uts")?.addEventListener("click", () => closeUniversalThemeSheet());
+    document.addEventListener("click", (e) => {
+      const sheet = $("universal-theme-sheet");
+      if (!sheet || sheet.classList.contains("hidden")) return;
+      if (sheet.contains(e.target) || e.target.closest("#btn-quick-theme, .js-open-theme-sheet")) return;
+      closeUniversalThemeSheet();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeUniversalThemeSheet();
+    });
     $("btn-open-settings").addEventListener("click", () => openSettings("profile"));
     $("user-dock-profile").addEventListener("click", () => openSettings("profile"));
     $("prof-display-name").addEventListener("input", updateProfilePreview);
@@ -7754,13 +8349,141 @@
       showToast("Server profile saved", "success");
     });
 
-    // Appearance & Theme Engine Controls (Themes, Density, Font Size, GIF Animation)
-    document.querySelectorAll(".theme-card").forEach((btn) => {
+    // Appearance, Universal Color Spectrum & AMOLED Black Controls
+    document.querySelectorAll(".theme-card, .m3-mode-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        applyTheme(btn.dataset.themeChoice);
+        const target = btn.dataset.themeChoice;
+        applyTheme(target);
         syncPreferencesToServer();
-        showToast("Theme applied", "success");
+        showToast(
+          target === "amoled" ? "True #000000 AMOLED Black enabled" : "Surface mode updated",
+          "success",
+          { title: target === "amoled" ? "AMOLED Black" : "Material You" }
+        );
       });
+    });
+
+    const toggleAmoledMode = (enableAmoled) => {
+      const nextTheme = enableAmoled ? "amoled" : (lastNonAmoledTheme === "light" ? "light" : "dark");
+      applyTheme(nextTheme);
+      syncPreferencesToServer();
+      showToast(
+        enableAmoled ? "True #000000 AMOLED Black active across NetPyS" : `Switched back to ${nextTheme === "light" ? "Material Light" : "Material Dark"}`,
+        "success",
+        { title: enableAmoled ? "AMOLED Black" : "Surface Mode" }
+      );
+    };
+
+    $("appearance-amoled-toggle")?.addEventListener("change", (e) => {
+      toggleAmoledMode(Boolean(e.target.checked));
+    });
+
+    $("uts-tile-amoled")?.addEventListener("click", () => {
+      toggleAmoledMode(state.preferences.theme !== "amoled");
+    });
+
+    $("uts-tile-light")?.addEventListener("click", () => {
+      const nextMode = state.preferences.theme === "light" ? "dark" : "light";
+      applyTheme(nextMode);
+      syncPreferencesToServer();
+      showToast(
+        nextMode === "light" ? "Switched to Material Light" : "Switched to Material Dark",
+        "info",
+        { title: "Surface Mode" }
+      );
+    });
+
+    document.querySelectorAll(".m3-style-btn, .uts-style-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const style = btn.dataset.colorStyle || "tonal";
+        const nextMode = GRADIENT_THEME_SEEDS[state.preferences.theme] ? "dark" : state.preferences.theme;
+        state.preferences.color_style = style;
+        if (nextMode !== state.preferences.theme) {
+          applyTheme(nextMode);
+        } else {
+          applyMaterialYouPalette(state.preferences.seed_color, state.preferences.theme, state.preferences.tint_level, true, style);
+        }
+        syncPreferencesToServer();
+        showToast(`Color style changed to ${style.charAt(0).toUpperCase() + style.slice(1)}`, "info", { title: "Universal Colors" });
+      });
+    });
+
+    document.querySelectorAll(".m3-tint-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const level = btn.dataset.tintLevel || "balanced";
+        const nextMode = GRADIENT_THEME_SEEDS[state.preferences.theme] ? "dark" : state.preferences.theme;
+        if (nextMode !== state.preferences.theme) {
+          state.preferences.tint_level = level;
+          applyTheme(nextMode);
+        } else {
+          applyMaterialYouPalette(state.preferences.seed_color, state.preferences.theme, level, true, state.preferences.color_style);
+        }
+        syncPreferencesToServer();
+        showToast(`Surface tint set to ${level}`, "info", { title: "Material You" });
+      });
+    });
+
+    let seedSyncTimer = null;
+    const handleLiveColorChange = (hex) => {
+      const cleanHex = normalizeHexColor(hex, DEFAULT_M3_SEED);
+      if (state.preferences.color_style === "monochrome") {
+        state.preferences.color_style = "tonal";
+      }
+      const nextMode = GRADIENT_THEME_SEEDS[state.preferences.theme] ? "dark" : state.preferences.theme;
+      if (nextMode !== state.preferences.theme) {
+        applyTheme(nextMode, true, cleanHex);
+      } else {
+        applyMaterialYouPalette(cleanHex, state.preferences.theme, state.preferences.tint_level, true, state.preferences.color_style);
+      }
+      clearTimeout(seedSyncTimer);
+      seedSyncTimer = setTimeout(() => syncPreferencesToServer(), 320);
+    };
+
+    $("m3-custom-seed-input")?.addEventListener("input", (e) => handleLiveColorChange(e.target.value));
+    $("uts-color-input")?.addEventListener("input", (e) => handleLiveColorChange(e.target.value));
+
+    const handleHueSlide = (e) => {
+      const deg = Number(e.target.value) || 0;
+      const liveHex = hslToHex(deg, 74, 56);
+      handleLiveColorChange(liveHex);
+    };
+    $("m3-hue-slider")?.addEventListener("input", handleHueSlide);
+    $("uts-hue-slider")?.addEventListener("input", handleHueSlide);
+
+    $("m3-custom-hex-text")?.addEventListener("input", (e) => {
+      const raw = e.target.value.trim();
+      if (/^#?[0-9a-fA-F]{6}$/.test(raw)) {
+        handleLiveColorChange(raw);
+      }
+    });
+
+    const previewNotification = () => {
+      const modeText = state.preferences.theme === "amoled" ? "AMOLED Black" : (state.preferences.theme === "light" ? "Material Light" : "Material Dark");
+      showToast(
+        `Android Material You alert synced with ${modeText} (${state.preferences.seed_color}). Swipe up or sideways to dismiss.`,
+        "info",
+        { title: "New Message · NetPyS", app: "NetPyS", time: "now", duration: 4800 }
+      );
+    };
+
+    $("btn-preview-notif")?.addEventListener("click", previewNotification);
+    $("uts-btn-test-notif")?.addEventListener("click", previewNotification);
+
+    $("uts-btn-full-settings")?.addEventListener("click", () => {
+      closeUniversalThemeSheet();
+      if (state.user) {
+        openSettings("appearance");
+      } else {
+        showToast("Sign in or launch UI Demo to open full Appearance Settings", "info", { title: "Universal Colors" });
+      }
+    });
+
+    $("btn-m3-reset")?.addEventListener("click", () => {
+      state.preferences.tint_level = "balanced";
+      state.preferences.color_style = "tonal";
+      applyTheme("dark", true, DEFAULT_M3_SEED);
+      syncPreferencesToServer();
+      showToast("Reset to Pixel Sage Material You theme", "success", { title: "Material You" });
     });
 
     document.querySelectorAll("[data-density-choice]").forEach((btn) => {
