@@ -134,6 +134,8 @@
     activeServerRequests: [],
     activeServerCallRequests: [],
     messages: [],
+    channelReads: {},            // channelId(str) -> [{ user_id, last_read_msg_id, read_at, display_name, username, avatar_color, avatar_url, server_nickname, server_avatar_url }]
+    seenByModalMsgId: null,
 
     // Phase 2 Cosmetics, Role Styles, Notes & Appearance Preferences
     userNotes: {},               // targetUserId -> note string
@@ -247,6 +249,7 @@
   let demoNextId = 9000;
   const demoStore = {
     messagesByChannel: {},
+    readsByChannel: {},
     membersByServer: {},
     requestsByServer: {},
     callRequestsByServer: {},
@@ -298,6 +301,7 @@
     return (
       s.startsWith("/api/files/") ||
       s.startsWith("/uploads/") ||
+      s.startsWith("/src/assets/") ||
       s.startsWith("blob:") ||
       s.startsWith("data:image/") ||
       s.startsWith("data:audio/") ||
@@ -546,6 +550,254 @@
     return { online: "Online", idle: "Idle", dnd: "Do Not Disturb", offline: "Offline" }[status] || "Offline";
   }
 
+  function formatSeenTimestamp(ts) {
+    const n = Number(ts || 0);
+    if (!n || n <= 0) return "";
+    const d = new Date(n * 1000);
+    const nowDate = new Date();
+    const diffSec = Math.max(0, Math.floor((nowDate.getTime() - d.getTime()) / 1000));
+    if (diffSec < 60) return "just now";
+    const clock = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const startOfToday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+    const startOfTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const dayDiff = Math.round((startOfToday - startOfTarget) / 86400000);
+    if (dayDiff === 0) return `today at ${clock}`;
+    if (dayDiff === 1) return `yesterday at ${clock}`;
+    if (dayDiff > 1 && dayDiff < 7) {
+      const wd = d.toLocaleDateString([], { weekday: "short" });
+      return `${wd} at ${clock}`;
+    }
+    const shortDate = d.toLocaleDateString([], { month: "short", day: "numeric" });
+    return `${shortDate} at ${clock}`;
+  }
+
+  function resolveLastSeenTs(obj) {
+    if (!obj) return 0;
+    const direct = Number(obj.last_seen || obj.peer_last_seen || 0);
+    if (direct > 0) return direct;
+    const uid = obj.peer_id !== undefined ? obj.peer_id : obj.id;
+    if (uid !== undefined && uid !== null) {
+      const u = getUserById(uid);
+      if (u && Number(u.last_seen || 0) > 0) return Number(u.last_seen);
+    }
+    return 0;
+  }
+
+  function formatLastSeen(ts, status) {
+    if (status === "online") return "Online";
+    const formatted = formatSeenTimestamp(ts);
+    if (formatted) return `last seen ${formatted}`;
+    return statusLabel(status);
+  }
+
+  function renderDmHeaderPresence(dm) {
+    const topicEl = $("stage-topic");
+    if (!topicEl || !dm) return;
+    const isOnline = dm.peer_status === "online";
+    const dmCustom = [dm.peer_custom_status_emoji, dm.peer_custom_status].filter(Boolean).join(" ").trim();
+    const lastSeenTs = resolveLastSeenTs(dm);
+    if (isOnline) {
+      const extra = dmCustom ? ` · ${escapeHtml(dmCustom)}` : "";
+      topicEl.innerHTML = `<span class="stage-topic-presence is-online"><span class="presence-live-dot"></span>Online</span>${extra ? `<span class="stage-topic-presence">${extra}</span>` : ""}`;
+    } else {
+      const lsText = formatLastSeen(lastSeenTs, dm.peer_status);
+      topicEl.innerHTML = `<span class="stage-topic-presence">${escapeHtml(lsText)}</span>`;
+    }
+  }
+
+  function getChannelReads(channelId) {
+    return state.channelReads[String(channelId)] || [];
+  }
+
+  function upsertChannelRead(readObj) {
+    if (!readObj || !readObj.channel_id || !readObj.user_id) return false;
+    const key = String(readObj.channel_id);
+    if (!state.channelReads[key]) state.channelReads[key] = [];
+    const list = state.channelReads[key];
+    const uid = Number(readObj.user_id);
+    const nextMsgId = Number(readObj.last_read_msg_id || 0);
+    const nextReadAt = Number(readObj.read_at || 0);
+    const idx = list.findIndex((r) => Number(r.user_id) === uid);
+    if (idx >= 0) {
+      const prev = list[idx];
+      if (nextMsgId < Number(prev.last_read_msg_id || 0)) return false;
+      const changed = nextMsgId > Number(prev.last_read_msg_id || 0) || (nextReadAt > 0 && Number(prev.read_at || 0) <= 0);
+      list[idx] = {
+        ...prev,
+        ...readObj,
+        user_id: uid,
+        last_read_msg_id: Math.max(Number(prev.last_read_msg_id || 0), nextMsgId),
+        read_at: changed ? (nextReadAt || prev.read_at || Math.floor(Date.now() / 1000)) : (prev.read_at || nextReadAt),
+      };
+      return changed;
+    }
+    list.push({
+      ...readObj,
+      user_id: uid,
+      last_read_msg_id: nextMsgId,
+      read_at: nextReadAt || Math.floor(Date.now() / 1000),
+    });
+    return true;
+  }
+
+  function getReadersForMessage(channelId, msg) {
+    if (!msg) return [];
+    const reads = getChannelReads(channelId);
+    const msgId = Number(msg.id);
+    const authorId = Number(msg.user_id);
+    return reads
+      .filter((r) => Number(r.user_id) !== authorId && Number(r.last_read_msg_id || 0) >= msgId)
+      .sort((a, b) => Number(b.read_at || 0) - Number(a.read_at || 0));
+  }
+
+  function readerDisplayName(r, isServer) {
+    if (!r) return "User";
+    const u = getUserById(r.user_id);
+    if (isServer && (r.server_nickname || u?.nickname)) return r.server_nickname || u.nickname;
+    return r.display_name || displayNameOf(u) || r.username || "User";
+  }
+
+  function renderMiniSeenAvatar(r, isServer) {
+    const u = getUserById(r.user_id) || r;
+    const name = readerDisplayName(r, isServer);
+    const avatarSrc = (isServer && (r.server_avatar_url || u.server_avatar_url)) || r.avatar_url || u.avatar_url || "";
+    const color = r.avatar_color || u.avatar_color || "#5865F2";
+    if (avatarSrc && isSafeMediaUrl(avatarSrc)) {
+      return `<span class="msg-seen-mini-av" title="${escapeAttr(name)}"><img src="${escapeAttr(avatarSrc)}" alt="${escapeAttr(name)}" /></span>`;
+    }
+    return `<span class="msg-seen-mini-av" style="background:${escapeAttr(color)}" title="${escapeAttr(name)}">${escapeHtml(initials(name))}</span>`;
+  }
+
+  function openSeenByModal(msgId) {
+    const msg = state.messages.find((m) => Number(m.id) === Number(msgId));
+    if (!msg) return;
+    state.seenByModalMsgId = Number(msgId);
+    const dm = getActiveDm();
+    const isServer = !dm && state.activeServerId !== null;
+    const readers = getReadersForMessage(state.activeChannelId, msg);
+    const authorObj = getUserById(msg.user_id);
+    const authorName = (isServer && (msg.server_nickname || authorObj?.nickname)) || displayNameOf(authorObj || msg);
+    const snippet = msg.content
+      ? msg.content.slice(0, 140) + (msg.content.length > 140 ? "…" : "")
+      : msg.gif_url
+      ? "GIF"
+      : msg.sticker
+      ? `Sticker · ${msg.sticker.name || "Sticker"}`
+      : msg.attachment
+      ? `File · ${msg.attachment.filename}`
+      : msg.poll
+      ? `Poll · ${msg.poll.question}`
+      : "Message";
+
+    $("seen-by-title").textContent = dm ? "Message Info" : "Seen By";
+    $("seen-by-subtitle").textContent = dm
+      ? (readers.length > 0 ? `Read ${formatSeenTimestamp(readers[0].read_at)}` : "Sent · Not read yet")
+      : (readers.length > 0 ? `Read by ${readers.length} ${readers.length === 1 ? "person" : "people"}` : "Not seen yet");
+
+    $("seen-by-msg-preview").innerHTML = `
+      <div class="seen-by-msg-preview-meta">
+        <strong>${escapeHtml(authorName)}</strong>
+        <span>${escapeHtml(formatTime(msg.created_at))}</span>
+      </div>
+      <div>${escapeHtml(snippet)}</div>
+    `;
+
+    const listEl = $("seen-by-list");
+    let html = "";
+
+    if (dm) {
+      const peer = getUserById(dm.peer_id) || {
+        id: dm.peer_id,
+        display_name: dm.peer_display_name,
+        username: dm.peer_username,
+        avatar_color: dm.peer_avatar_color,
+        avatar_url: dm.peer_avatar_url,
+        status: dm.peer_status,
+        last_seen: dm.peer_last_seen,
+      };
+      const peerRead = readers.find((r) => Number(r.user_id) === Number(dm.peer_id));
+      const peerName = displayNameOf(peer);
+      if (peerRead) {
+        html += `<div class="seen-by-section-label is-read"><svg width="14" height="14"><use href="#icon-check-double"/></svg><span>Read</span></div>`;
+        html += `
+          <div class="seen-by-user-row">
+            ${renderAvatarHtml(peer, "size-32", { status: peer.status, cutout: "cutout-sidebar", serverContext: false })}
+            <div class="seen-by-user-meta">
+              <div class="seen-by-user-name">${escapeHtml(peerName)}</div>
+              <div class="seen-by-user-sub">${escapeHtml(formatLastSeen(resolveLastSeenTs(peer), peer.status))}</div>
+            </div>
+            <div class="seen-by-user-time is-read">
+              <svg width="14" height="14"><use href="#icon-check-double"/></svg>
+              <span>${escapeHtml(formatSeenTimestamp(peerRead.read_at) || "Seen")}</span>
+            </div>
+          </div>
+        `;
+      } else {
+        html += `<div class="seen-by-section-label"><svg width="14" height="14"><use href="#icon-check"/></svg><span>Sent</span></div>`;
+        html += `
+          <div class="seen-by-user-row">
+            ${renderAvatarHtml(peer, "size-32", { status: peer.status, cutout: "cutout-sidebar", serverContext: false })}
+            <div class="seen-by-user-meta">
+              <div class="seen-by-user-name">${escapeHtml(peerName)}</div>
+              <div class="seen-by-user-sub">${escapeHtml(formatLastSeen(resolveLastSeenTs(peer), peer.status))}</div>
+            </div>
+            <div class="seen-by-user-time">
+              <svg width="13" height="13"><use href="#icon-check"/></svg>
+              <span>Not seen yet</span>
+            </div>
+          </div>
+        `;
+      }
+    } else {
+      html += `<div class="seen-by-section-label is-read"><svg width="14" height="14"><use href="#icon-check-double"/></svg><span>Read by (${readers.length})</span></div>`;
+      if (readers.length === 0) {
+        html += `<div class="seen-by-user-row"><div class="seen-by-user-meta"><div class="seen-by-user-sub">No one else has seen this yet.</div></div></div>`;
+      } else {
+        for (const r of readers) {
+          const u = getUserById(r.user_id) || r;
+          const rName = readerDisplayName(r, true);
+          html += `
+            <div class="seen-by-user-row">
+              ${renderAvatarHtml({ ...u, ...r }, "size-32", { status: u.status || r.status || "offline", cutout: "cutout-sidebar", serverContext: true })}
+              <div class="seen-by-user-meta">
+                <div class="seen-by-user-name">${escapeHtml(rName)}</div>
+                <div class="seen-by-user-sub">${escapeHtml(formatLastSeen(resolveLastSeenTs(u), u.status || r.status))}</div>
+              </div>
+              <div class="seen-by-user-time is-read">
+                <svg width="14" height="14"><use href="#icon-check-double"/></svg>
+                <span>${escapeHtml(formatSeenTimestamp(r.read_at) || "Seen")}</span>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      const readerIds = new Set(readers.map((r) => Number(r.user_id)));
+      const unseenMembers = (state.activeMembers || []).filter(
+        (m) => Number(m.id) !== Number(msg.user_id) && !readerIds.has(Number(m.id))
+      );
+      if (unseenMembers.length > 0) {
+        html += `<div class="seen-by-section-label"><svg width="13" height="13"><use href="#icon-check"/></svg><span>Not seen yet (${unseenMembers.length})</span></div>`;
+        for (const m of unseenMembers) {
+          const mName = m.nickname || displayNameOf(m);
+          html += `
+            <div class="seen-by-user-row">
+              ${renderAvatarHtml(m, "size-32", { status: m.status, cutout: "cutout-sidebar", serverContext: true })}
+              <div class="seen-by-user-meta">
+                <div class="seen-by-user-name">${escapeHtml(mName)}</div>
+                <div class="seen-by-user-sub">${escapeHtml(formatLastSeen(resolveLastSeenTs(m), m.status))}</div>
+              </div>
+              <div class="seen-by-user-time"><span>—</span></div>
+            </div>
+          `;
+        }
+      }
+    }
+
+    listEl.innerHTML = html;
+    openModal("seenByModal");
+  }
+
   function getServerById(id) {
     return state.servers.find((s) => Number(s.id) === Number(id)) || null;
   }
@@ -633,9 +885,15 @@
 
   function showToast(msg, kind = "info", opts = {}) {
     const box = $("toast-container");
-    if (!box) return;
+    if (!box) return null;
     const tone = ["success", "danger", "warning", "info"].includes(kind) ? kind : "info";
-    const duration = Number(opts.duration) > 0 ? Number(opts.duration) : 4000;
+    const countdownSeconds = Number(opts.countdownSeconds) > 0 ? Math.round(Number(opts.countdownSeconds)) : 0;
+    const duration = countdownSeconds > 0
+      ? countdownSeconds * 1000
+      : (Number(opts.duration) > 0 ? Number(opts.duration) : 4000);
+    const allowPause = opts.pauseOnHover !== undefined ? Boolean(opts.pauseOnHover) : countdownSeconds === 0;
+    const hasAction = Boolean(opts.actionLabel && typeof opts.onAction === "function");
+
     const defaultTitles = {
       success: "Done",
       danger: "Attention Required",
@@ -649,17 +907,32 @@
       info: `<svg width="20" height="20"><use href="#icon-home"/></svg>`,
     };
 
-    // Keep at most 3 stacked Android Material You heads-up notifications
+    // Keep at most 3 stacked Android Material You heads-up notifications (preserve active undo alerts when possible)
     while (box.children.length >= 3) {
-      box.firstElementChild?.remove();
+      const removable = Array.from(box.children).find((c) => !c.classList.contains("has-action")) || box.firstElementChild;
+      removable?.remove();
     }
 
     const appLabel = opts.app || "NetPyS";
-    const timeLabel = opts.time || "now";
+    const timeLabel = opts.time || (countdownSeconds > 0 ? `${countdownSeconds}s left` : "now");
     const heading = opts.title || defaultTitles[tone];
+    const initialMsg = typeof opts.formatMessage === "function" && countdownSeconds > 0
+      ? opts.formatMessage(countdownSeconds)
+      : String(msg || "");
+
+    const actionHtml = hasAction
+      ? `<button type="button" class="toast-action-btn">
+           <span class="toast-action-label">${escapeHtml(opts.actionLabel)}</span>
+           ${countdownSeconds > 0 ? `<span class="toast-action-timer">${countdownSeconds}s</span>` : ""}
+         </button>`
+      : "";
+
+    const countdownBarHtml = countdownSeconds > 0
+      ? `<div class="toast-countdown-track" aria-hidden="true"><div class="toast-countdown-bar" style="animation-duration:${duration}ms"></div></div>`
+      : "";
 
     const el = document.createElement("div");
-    el.className = `toast-item ${tone}`;
+    el.className = `toast-item ${tone}${hasAction ? " has-action" : ""}`;
     el.setAttribute("role", tone === "danger" ? "alert" : "status");
     el.innerHTML = `
       <div class="toast-icon-badge" aria-hidden="true">${icons[tone]}</div>
@@ -671,22 +944,29 @@
           <span class="toast-app-time">${escapeHtml(timeLabel)}</span>
         </div>
         <div class="toast-title">${escapeHtml(heading)}</div>
-        <div class="toast-message">${escapeHtml(String(msg || ""))}</div>
+        <div class="toast-message">${escapeHtml(initialMsg)}</div>
       </div>
-      <button type="button" class="toast-close-btn" aria-label="Dismiss notification" title="Dismiss">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
-      </button>
+      <div class="toast-trailing">
+        ${actionHtml}
+        <button type="button" class="toast-close-btn" aria-label="Dismiss notification" title="Dismiss">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+        </button>
+      </div>
+      ${countdownBarHtml}
     `;
 
     let dismissed = false;
     let remaining = duration;
     let startedAt = Date.now();
     let timer = null;
+    let countdownInterval = null;
+    const deadlineAt = Date.now() + duration;
 
     const dismiss = (swipeDir = null) => {
       if (dismissed) return;
       dismissed = true;
       if (timer) clearTimeout(timer);
+      if (countdownInterval) clearInterval(countdownInterval);
       if (swipeDir === "right") {
         el.style.transition = "transform 300ms var(--ease-out), opacity 260ms ease";
         el.style.transform = "translate3d(115%, 0, 0) scale(0.95)";
@@ -707,6 +987,25 @@
       timer = setTimeout(() => dismiss(), Math.max(250, ms));
     };
 
+    if (countdownSeconds > 0) {
+      const msgEl = el.querySelector(".toast-message");
+      const timerEl = el.querySelector(".toast-action-timer");
+      const timeMetaEl = el.querySelector(".toast-app-time");
+      countdownInterval = setInterval(() => {
+        if (dismissed) return;
+        const secsLeft = Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000));
+        if (timerEl) timerEl.textContent = `${secsLeft}s`;
+        if (timeMetaEl) timeMetaEl.textContent = secsLeft > 0 ? `${secsLeft}s left` : "deleting…";
+        if (msgEl && typeof opts.formatMessage === "function") {
+          msgEl.textContent = opts.formatMessage(secsLeft);
+        }
+        if (secsLeft <= 0 && countdownInterval) {
+          clearInterval(countdownInterval);
+          countdownInterval = null;
+        }
+      }, 250);
+    }
+
     // Authentic Android swipe-up or swipe-sideways to dismiss
     let dragStartX = 0;
     let dragStartY = 0;
@@ -715,14 +1014,16 @@
     let dragDy = 0;
 
     el.addEventListener("pointerdown", (ev) => {
-      if (ev.target.closest(".toast-close-btn")) return;
+      if (ev.target.closest(".toast-close-btn") || ev.target.closest(".toast-action-btn")) return;
       dragging = true;
       dragStartX = ev.clientX;
       dragStartY = ev.clientY;
       dragDx = 0;
       dragDy = 0;
-      if (timer) clearTimeout(timer);
-      remaining = Math.max(600, remaining - (Date.now() - startedAt));
+      if (allowPause) {
+        if (timer) clearTimeout(timer);
+        remaining = Math.max(600, remaining - (Date.now() - startedAt));
+      }
       el.classList.add("is-dragging");
       try { el.setPointerCapture(ev.pointerId); } catch (_) {}
     });
@@ -752,30 +1053,52 @@
       el.style.transform = "";
       el.style.opacity = "";
       setTimeout(() => { el.style.transition = ""; }, 310);
-      schedule(remaining);
+      if (allowPause) schedule(remaining);
     };
 
     el.addEventListener("pointerup", endDrag);
     el.addEventListener("pointercancel", endDrag);
 
+    const actionBtn = el.querySelector(".toast-action-btn");
+    if (actionBtn && hasAction) {
+      let actionRunning = false;
+      actionBtn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        if (actionRunning || dismissed) return;
+        actionRunning = true;
+        actionBtn.disabled = true;
+        if (timer) clearTimeout(timer);
+        if (countdownInterval) clearInterval(countdownInterval);
+        try {
+          await opts.onAction();
+        } finally {
+          dismiss();
+        }
+      });
+    }
+
     el.querySelector(".toast-close-btn")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
       dismiss();
     });
-    el.addEventListener("mouseenter", () => {
-      if (dismissed || dragging) return;
-      if (timer) clearTimeout(timer);
-      remaining = Math.max(500, remaining - (Date.now() - startedAt));
-      el.classList.add("is-paused");
-    });
-    el.addEventListener("mouseleave", () => {
-      if (dismissed || dragging) return;
-      el.classList.remove("is-paused");
-      schedule(remaining);
-    });
+
+    if (allowPause) {
+      el.addEventListener("mouseenter", () => {
+        if (dismissed || dragging) return;
+        if (timer) clearTimeout(timer);
+        remaining = Math.max(500, remaining - (Date.now() - startedAt));
+        el.classList.add("is-paused");
+      });
+      el.addEventListener("mouseleave", () => {
+        if (dismissed || dragging) return;
+        el.classList.remove("is-paused");
+        schedule(remaining);
+      });
+    }
 
     box.appendChild(el);
     schedule(remaining);
+    return { dismiss };
   }
 
   function copyText(text, toastMsg = "Copied to clipboard") {
@@ -1497,8 +1820,9 @@
       custom_status_emoji: "⚡",
       badges: ["admin", "dev", "early_supporter", "verified_host"],
       status: "online",
-      custom_status: "Hosting NetPyS on iPad Wi-Fi",
-      bio: "Principal architect testing **NetPyS** offline — *Material You dynamic themes*, animated avatar frames, and P2P WebRTC calls.",
+      last_seen: now,
+      custom_status: "Working from the studio",
+      bio: "Building tools and testing local builds.",
       created_at: now - 86400 * 30,
     };
 
@@ -1509,8 +1833,8 @@
       avatar_decoration: "sakura_sparkle", profile_theme_primary: "#2e1226", profile_theme_accent: "#ec4899",
       profile_effect: "petals", pronouns: "she/her", custom_status_emoji: "🎨",
       badges: ["dev", "booster", "lan_pioneer"],
-      status: "online", custom_status: "Designing Nitro cosmetics",
-      bio: "UI engineer focused on **zero-latency** offline tools and crisp micro-interactions.", created_at: now - 86400 * 24
+      status: "online", last_seen: now, custom_status: "Updating icons & layouts",
+      bio: "Product designer and frontend tinkerer.", created_at: now - 86400 * 24
     };
     const jordan = {
       id: 3, display_name: "Jordan Vance", username: "jordan_v", discriminator: "7731",
@@ -1519,8 +1843,8 @@
       avatar_decoration: "cyber_grid", profile_theme_primary: "#0c221b", profile_theme_accent: "#10b981",
       profile_effect: "scanlines", pronouns: "they/them", custom_status_emoji: "🛠️",
       badges: ["bug_hunter", "lan_pioneer"],
-      status: "idle", custom_status: "Auditing SQLite WAL locks",
-      bio: "Backend & `SQLite WAL` enthusiast. Click my profile to leave a private note!", created_at: now - 86400 * 18
+      status: "idle", last_seen: now - 720, custom_status: "Checking server logs",
+      bio: "Systems & backend dev.", created_at: now - 86400 * 18
     };
     const devon = {
       id: 4, display_name: "Devon Brooks", username: "devon_b", discriminator: "9042",
@@ -1529,8 +1853,8 @@
       avatar_decoration: "flame", profile_theme_primary: "#2d1118", profile_theme_accent: "#e11d48",
       profile_effect: "embers", pronouns: "he/they", custom_status_emoji: "🔥",
       badges: ["early_supporter"],
-      status: "dnd", custom_status: "In Focus Session",
-      bio: "Network security & local WebRTC tester.", created_at: now - 86400 * 14
+      status: "dnd", last_seen: now - 2400, custom_status: "Heads down",
+      bio: "Networking and audio tools.", created_at: now - 86400 * 14
     };
     const priya = {
       id: 5, display_name: "Priya Nair", username: "priya_nair", discriminator: "3105",
@@ -1538,8 +1862,8 @@
       banner_gradient: "", avatar_decoration: "neon_pulse", profile_theme_primary: "", profile_theme_accent: "",
       profile_effect: "", pronouns: "she/her", custom_status_emoji: "✨",
       badges: ["early_supporter"],
-      status: "online", custom_status: "Waiting for Studio HQ approval",
-      bio: "Design lead on the studio Wi-Fi.", created_at: now - 86400 * 9
+      status: "online", last_seen: now, custom_status: "Around",
+      bio: "Design lead.", created_at: now - 86400 * 9
     };
     const sam = {
       id: 6, display_name: "Sam Chen", username: "sam_chen", discriminator: "6218",
@@ -1547,7 +1871,7 @@
       banner_gradient: "", avatar_decoration: "gold_halo", profile_theme_primary: "", profile_theme_accent: "",
       profile_effect: "", pronouns: "", custom_status_emoji: "",
       badges: ["lan_pioneer"],
-      status: "offline", custom_status: "",
+      status: "offline", last_seen: now - 5400, custom_status: "",
       bio: "Weekend LAN party organizer.", created_at: now - 86400 * 6
     };
 
@@ -1583,7 +1907,7 @@
         name: "NetPyS Studio",
         icon: "NS",
         icon_url: "",
-        description: "Protected studio workspace — Admins & Mods approve new members and voice/video call permissions.",
+        description: "Team workspace for design and builds.",
         banner_color: "#5B8C6E",
         banner_url: "",
         banner_gradient: "linear-gradient(135deg, #312E81 0%, #5865F2 50%, #EC4899 100%)",
@@ -1601,10 +1925,10 @@
       },
       {
         id: 102,
-        name: "Wi-Fi Study Commons",
+        name: "Study Commons",
         icon: "SC",
         icon_url: "",
-        description: "Open study server with auto-join enabled; voice/video calls require Admin/Mod permission.",
+        description: "Open study group and shared notes.",
         banner_color: "#23A55A",
         banner_url: "",
         banner_gradient: "linear-gradient(135deg, #064E3B 0%, #10B981 55%, #0EA5E9 100%)",
@@ -1614,7 +1938,7 @@
         require_call_permission: 1,
         my_role: "member",
         my_can_call: 0,
-        my_nickname: "Alex (Study Mode)",
+        my_nickname: "Alex",
         my_server_avatar_url: "",
         role_styles: state.serverRoleStyles["102"],
         pending_requests_count: 0,
@@ -1623,12 +1947,12 @@
     ];
 
     state.channels = [
-      { id: 201, server_id: 101, name: "announcements", type: "announcement", category: "INFORMATION", topic: "Official NetPyS Wi-Fi studio announcements" },
-      { id: 202, server_id: 101, name: "general", type: "text", category: "TEXT CHANNELS", topic: "Main studio chat — click any avatar for Nitro popouts, decorations, notes & quick DM" },
-      { id: 203, server_id: 101, name: "design-critique", type: "text", category: "TEXT CHANNELS", topic: "Private channel assets & screenshots" },
-      { id: 204, server_id: 101, name: "Studio Voice & Video", type: "voice", category: "VOICE CHANNELS", topic: "Direct Wi-Fi P2P WebRTC audio & video room" },
-      { id: 205, server_id: 102, name: "study-lounge", type: "text", category: "TEXT CHANNELS", topic: "Open auto-join study notes & polls" },
-      { id: 206, server_id: 102, name: "Quiet Focus Room", type: "voice", category: "VOICE CHANNELS", topic: "Requires Admin/Mod call permission before connecting" },
+      { id: 201, server_id: 101, name: "announcements", type: "announcement", category: "INFORMATION", topic: "Studio updates" },
+      { id: 202, server_id: 101, name: "general", type: "text", category: "TEXT CHANNELS", topic: "Main studio chat" },
+      { id: 203, server_id: 101, name: "design-critique", type: "text", category: "TEXT CHANNELS", topic: "Assets & feedback" },
+      { id: 204, server_id: 101, name: "Studio Voice & Video", type: "voice", category: "VOICE CHANNELS", topic: "Voice & video room" },
+      { id: 205, server_id: 102, name: "study-lounge", type: "text", category: "TEXT CHANNELS", topic: "Notes & questions" },
+      { id: 206, server_id: 102, name: "Quiet Focus Room", type: "voice", category: "VOICE CHANNELS", topic: "Voice room" },
     ];
 
     state.dms = [
@@ -1639,7 +1963,7 @@
         peer_avatar_decoration: maya.avatar_decoration,
         peer_banner_color: maya.banner_color, peer_banner_url: maya.banner_url,
         peer_banner_gradient: maya.banner_gradient, peer_pronouns: maya.pronouns,
-        peer_status: maya.status, peer_custom_status: maya.custom_status,
+        peer_status: maya.status, peer_last_seen: maya.last_seen, peer_custom_status: maya.custom_status,
         peer_custom_status_emoji: maya.custom_status_emoji, peer_bio: maya.bio,
       },
       {
@@ -1649,7 +1973,7 @@
         peer_avatar_decoration: jordan.avatar_decoration,
         peer_banner_color: jordan.banner_color, peer_banner_url: jordan.banner_url,
         peer_banner_gradient: jordan.banner_gradient, peer_pronouns: jordan.pronouns,
-        peer_status: jordan.status, peer_custom_status: jordan.custom_status,
+        peer_status: jordan.status, peer_last_seen: jordan.last_seen, peer_custom_status: jordan.custom_status,
         peer_custom_status_emoji: jordan.custom_status_emoji, peer_bio: jordan.bio,
       },
     ];
@@ -1694,15 +2018,15 @@
     demoStore.discover = [
       {
         id: 101, name: "NetPyS Studio", icon: "NS", icon_url: "",
-        description: "Protected studio workspace — Admins & Mods approve new members.",
+        description: "Team workspace for design and builds.",
         banner_color: "#5B8C6E", banner_url: "", banner_gradient: "linear-gradient(135deg, #312E81 0%, #5865F2 50%, #EC4899 100%)",
         invite_code: "NP2026", require_approval: 1,
         owner_display_name: me.display_name, owner_username: me.username,
         member_count: 4, joined: 1, pending_request: 0,
       },
       {
-        id: 102, name: "Wi-Fi Study Commons", icon: "SC", icon_url: "",
-        description: "Open study server with auto-join enabled for everyone on LAN.",
+        id: 102, name: "Study Commons", icon: "SC", icon_url: "",
+        description: "Open study group and shared notes.",
         banner_color: "#23A55A", banner_url: "", banner_gradient: "linear-gradient(135deg, #064E3B 0%, #10B981 55%, #0EA5E9 100%)",
         invite_code: "OPEN99", require_approval: 0,
         owner_display_name: maya.display_name, owner_username: maya.username,
@@ -1710,15 +2034,15 @@
       },
       {
         id: 103, name: "Weekend LAN Arcade", icon: "LA", icon_url: "",
-        description: "Auto-join is ON (approval turned off) — hop straight into tournaments & voice rooms.",
+        description: "Tournaments, co-op nights, and voice chat.",
         banner_color: "#F97316", banner_url: "", banner_gradient: "linear-gradient(135deg, #F97316 0%, #EF4444 50%, #9333EA 100%)",
         invite_code: "PLAY24", require_approval: 0,
         owner_display_name: sam.display_name, owner_username: sam.username,
         member_count: 5, joined: 0, pending_request: 0,
       },
       {
-        id: 104, name: "Hardware Lab Ops", icon: "HL", icon_url: "",
-        description: "Restricted engineering server — requires Admin or Mod approval to enter.",
+        id: 104, name: "Hardware Lab", icon: "HL", icon_url: "",
+        description: "Bench builds, schematics, and lab notes.",
         banner_color: "#EB459E", banner_url: "", banner_gradient: "linear-gradient(135deg, #0F172A 0%, #312E81 55%, #581C87 100%)",
         invite_code: "LAB404", require_approval: 1,
         owner_display_name: devon.display_name, owner_username: devon.username,
@@ -1726,15 +2050,15 @@
       },
     ];
 
-    const demoArchImg = makeSvgDataImage("NetPyS P2P Architecture", "Zero-server-relay WebRTC audio/video over Wi-Fi", "#3B6A50", "#111815");
-    const demoDmChecklist = makeTextDataUrl("NetPyS Private DM Checklist\n- P2P WebRTC calls tested\n- Scoped file download verified\n- Material You themes verified\n");
+    const demoArchImg = makeSvgDataImage("Network Diagram", "Local P2P topology", "#3B6A50", "#111815");
+    const demoDmChecklist = makeTextDataUrl("Release Checklist\n- Verify voice calls\n- Check file uploads\n- Confirm themes\n");
 
     demoStore.messagesByChannel = {
       201: [
         {
           id: 5001, channel_id: 201, user_id: me.id, display_name: me.display_name, username: me.username,
           discriminator: me.discriminator, avatar_color: me.avatar_color, pinned: 1, edited: 0, created_at: now - 7200,
-          content: "Welcome to **NetPyS Studio**! Global file sharing is disabled — every file uploaded inside a channel or DM is **strictly private** to that conversation.\n> Open **Server Settings & Access** in the top-left server menu to approve **Priya Nair**'s join request or toggle auto-join.",
+          content: "Welcome to **NetPyS Studio**. Check **Server Settings** to review **Priya Nair**'s join request.",
           reactions: [{ user_id: maya.id, emoji: "🔥" }, { user_id: jordan.id, emoji: "✅" }],
           poll: null, reply_preview: null, attachment: null,
         },
@@ -1743,11 +2067,11 @@
         {
           id: 5010, channel_id: 202, user_id: maya.id, display_name: maya.display_name, username: maya.username,
           discriminator: maya.discriminator, avatar_color: maya.avatar_color, pinned: 1, edited: 0, created_at: now - 3200,
-          content: "Uploaded the **NetPyS P2P topology** diagram right here in `#general`. Notice the direct **Download** button attached only to this channel (and in the paperclip button up top)!",
+          content: "Dropped the updated network diagram here:",
           reactions: [{ user_id: me.id, emoji: "🚀" }, { user_id: devon.id, emoji: "👍" }],
           poll: null, reply_preview: null,
           attachment: {
-            id: 7001, filename: "netpys-p2p-topology.svg", filesize: 4280,
+            id: 7001, filename: "network-topology.svg", filesize: 4280,
             filetype: "image/svg+xml", url: demoArchImg, download_url: demoArchImg,
             uploader_id: maya.id, display_name: maya.display_name, created_at: now - 3200,
           },
@@ -1755,20 +2079,20 @@
         {
           id: 5011, channel_id: 202, user_id: jordan.id, display_name: jordan.display_name, username: jordan.username,
           discriminator: jordan.discriminator, avatar_color: jordan.avatar_color, pinned: 0, edited: 1, created_at: now - 2100,
-          content: "Confirmed zero server CPU load during P2P calls because `RTCPeerConnection({ iceServers: [] })` routes media directly device-to-device on Wi-Fi:\n```js\nconst pc = new RTCPeerConnection({ iceServers: [] });\n```",
+          content: "Direct P2P call setup looks solid:\n```js\nconst pc = new RTCPeerConnection({ iceServers: [] });\n```",
           reactions: [{ user_id: maya.id, emoji: "⚡" }],
           poll: null,
-          reply_preview: { id: 5010, display_name: maya.display_name, username: maya.username, avatar_color: maya.avatar_color, content: "Uploaded the NetPyS P2P topology diagram right here in #general." },
+          reply_preview: { id: 5010, display_name: maya.display_name, username: maya.username, avatar_color: maya.avatar_color, content: "Dropped the updated network diagram here:" },
           attachment: null,
         },
         {
           id: 5012, channel_id: 202, user_id: devon.id, display_name: devon.display_name, username: devon.username,
           discriminator: devon.discriminator, avatar_color: devon.avatar_color, pinned: 0, edited: 0, created_at: now - 900,
-          content: `Hey @${me.username} — click **Studio Voice & Video** on the left to test the P2P call stage, or vote below:`,
+          content: `Quick vote @${me.username}:`,
           reactions: [],
           poll: {
-            id: 801, message_id: 5012, question: "Which NetPyS server setting should be default?",
-            options: ["Require Admin/Mod Approval", "Open Auto-Join on LAN", "Invite Code Only"],
+            id: 801, message_id: 5012, question: "Default server join setting?",
+            options: ["Require Approval", "Open Auto-Join", "Invite Code Only"],
             votes: { "0": [me.id, maya.id], "1": [jordan.id], "2": [devon.id] },
             closed: 0,
           },
@@ -1779,7 +2103,7 @@
         {
           id: 5020, channel_id: 203, user_id: maya.id, display_name: maya.display_name, username: maya.username,
           discriminator: maya.discriminator, avatar_color: maya.avatar_color, pinned: 0, edited: 0, created_at: now - 1400,
-          content: "Try switching between **Classic Dark**, **AMOLED Pitch Black**, **Midnight Indigo**, and **Obsidian Emerald** in User Settings!",
+          content: "Post mockups and screenshots here for review.",
           reactions: [{ user_id: me.id, emoji: "✨" }], poll: null, reply_preview: null, attachment: null,
         },
       ],
@@ -1787,7 +2111,7 @@
         {
           id: 5030, channel_id: 205, user_id: maya.id, display_name: maya.display_name, username: maya.username,
           discriminator: maya.discriminator, avatar_color: maya.avatar_color, pinned: 0, edited: 0, created_at: now - 1600,
-          content: "This server has **Require Approval** turned **OFF**, so anyone on Discover LAN Servers joins automatically.",
+          content: "Welcome! Drop notes or questions for today's session.",
           reactions: [], poll: null, reply_preview: null, attachment: null,
         },
       ],
@@ -1795,20 +2119,38 @@
         {
           id: 5040, channel_id: 301, user_id: maya.id, display_name: maya.display_name, username: maya.username,
           discriminator: maya.discriminator, avatar_color: maya.avatar_color, pinned: 0, edited: 0, created_at: now - 1800,
-          content: "Hey! Sending our private release checklist here in DM — only the two of us can download it. Hit the phone or video button in the header to test a direct P2P call!",
+          content: "Here's the checklist for tonight's build.",
           reactions: [{ user_id: me.id, emoji: "🙌" }], poll: null, reply_preview: null,
           attachment: {
-            id: 7002, filename: "dm-private-checklist.txt", filesize: 138,
+            id: 7002, filename: "release-checklist.txt", filesize: 138,
             filetype: "text/plain", url: demoDmChecklist, download_url: demoDmChecklist,
             uploader_id: maya.id, display_name: maya.display_name, created_at: now - 1800,
           },
+        },
+        {
+          id: 5042, channel_id: 301, user_id: me.id, display_name: me.display_name, username: me.username,
+          discriminator: me.discriminator, avatar_color: me.avatar_color, pinned: 0, edited: 0, created_at: now - 900,
+          content: "Got it, reviewing everything now.",
+          reactions: [{ user_id: maya.id, emoji: "👍" }], poll: null, reply_preview: null, attachment: null,
         },
       ],
       302: [
         {
           id: 5041, channel_id: 302, user_id: jordan.id, display_name: jordan.display_name, username: jordan.username,
           discriminator: jordan.discriminator, avatar_color: jordan.avatar_color, pinned: 0, edited: 0, created_at: now - 4200,
-          content: "SQLite WAL + per-channel attachment permissions are running super smooth on iPad.",
+          content: "Everything's running smooth on iPad.",
+          reactions: [], poll: null, reply_preview: null, attachment: null,
+        },
+        {
+          id: 5043, channel_id: 302, user_id: me.id, display_name: me.display_name, username: me.username,
+          discriminator: me.discriminator, avatar_color: me.avatar_color, pinned: 0, edited: 0, created_at: now - 2400,
+          content: "Nice! Let me know when the logs finish.",
+          reactions: [], poll: null, reply_preview: null, attachment: null,
+        },
+        {
+          id: 5044, channel_id: 302, user_id: me.id, display_name: me.display_name, username: me.username,
+          discriminator: me.discriminator, avatar_color: me.avatar_color, pinned: 0, edited: 0, created_at: now - 300,
+          content: "Ping me before we tag the release.",
           reactions: [], poll: null, reply_preview: null, attachment: null,
         },
       ],
@@ -1821,19 +2163,6 @@
         <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#g)" stroke="rgba(255,255,255,0.28)" stroke-width="4"/>
         <text x="64" y="68" text-anchor="middle" fill="#fff" font-family="-apple-system,system-ui,sans-serif" font-size="38" font-weight="900">${glyph}</text>
         <text x="64" y="102" text-anchor="middle" fill="rgba(255,255,255,0.92)" font-family="-apple-system,system-ui,sans-serif" font-size="14" font-weight="800">${label}</text>
-      </svg>`;
-      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    };
-
-    const makeOfflineGifCard = (title, tag, c1, c2) => {
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240" viewBox="0 0 360 240">
-        <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>
-        <rect width="360" height="240" fill="url(#bg)"/>
-        <circle cx="80" cy="60" r="46" fill="rgba(255,255,255,0.14)"><animate attributeName="r" values="38;54;38" dur="2.6s" repeatCount="indefinite"/></circle>
-        <circle cx="290" cy="180" r="56" fill="rgba(0,0,0,0.18)"><animate attributeName="cy" values="180;155;180" dur="3.1s" repeatCount="indefinite"/></circle>
-        <rect x="26" y="34" width="308" height="172" rx="18" fill="rgba(12,13,18,0.44)" stroke="rgba(255,255,255,0.2)" stroke-width="2"/>
-        <text x="180" y="114" text-anchor="middle" fill="#ffffff" font-family="-apple-system,system-ui,sans-serif" font-size="28" font-weight="900">${title}</text>
-        <text x="180" y="148" text-anchor="middle" fill="rgba(255,255,255,0.86)" font-family="-apple-system,system-ui,sans-serif" font-size="15" font-weight="700">${tag}</text>
       </svg>`;
       return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     };
@@ -1895,39 +2224,104 @@
       { id: 854, server_id: 101, name: "Retro Coin", emoji: "🪙", url: makeOfflineWav([[987.77, 0.07], [1318.51, 0.24]], "sq") },
     ];
 
-    state.gifVault = [
-      { id: 901, title: "LAN Party Hype", tags: ["hype", "party", "lan"], url: makeOfflineGifCard("LAN HYPE", "#hype · #party", "#5865F2", "#EC4899"), uploader_name: "Maya Lin", favorited: true },
-      { id: 902, title: "GG Well Played", tags: ["gg", "win", "game"], url: makeOfflineGifCard("GG WP!", "#gg · #victory", "#F59E0B", "#EF4444"), uploader_name: "Devon Brooks", favorited: true },
-      { id: 903, title: "Shipped to Wi-Fi", tags: ["code", "deploy", "ship"], url: makeOfflineGifCard("SHIPPED", "#deploy · #local", "#10B981", "#0EA5E9"), uploader_name: "Jordan Vance", favorited: false },
-      { id: 904, title: "Zero Latency", tags: ["fast", "p2p", "wifi"], url: makeOfflineGifCard("0ms LAN", "#p2p · #webrtc", "#0F172A", "#6366F1"), uploader_name: "Maya Lin", favorited: false },
+    // Prepackaged 2026 Viral Memes & Reaction GIFs default pack (real local photographic meme assets)
+    const defaultRealViralPack = [
+      { id: 901, title: "Absolute Cinema", category: "reactions", is_pack_2026: true, tags: ["viral", "2026", "cinema", "peak", "masterpiece", "reaction", "memes"], url: "/src/assets/images/meme_absolute_cinema_1795755025929.jpg", uploader_name: "2026 Viral Pack", favorited: true },
+      { id: 902, title: "Aura Farming (+10,000)", category: "reactions", is_pack_2026: true, tags: ["viral", "2026", "aura", "farming", "cool", "win", "reaction"], url: "/src/assets/images/meme_aura_farming_1795755028861.jpg", uploader_name: "2026 Viral Pack", favorited: true },
+      { id: 903, title: "Bro We Are Cooked", category: "memes", is_pack_2026: true, tags: ["viral", "2026", "cooked", "doomed", "gg", "memes", "reaction"], url: "/src/assets/images/meme_we_are_cooked_1795755030073.jpg", uploader_name: "2026 Viral Pack", favorited: true },
+      { id: 904, title: "Let Him Cook", category: "memes", is_pack_2026: true, tags: ["viral", "2026", "cook", "chef", "genius", "memes"], url: "/src/assets/images/meme_let_him_cook_1795755030269.jpg", uploader_name: "2026 Viral Pack", favorited: false },
+      { id: 905, title: "Just a Chill Guy", category: "memes", is_pack_2026: true, tags: ["viral", "2026", "chill", "guy", "unbothered", "memes"], url: "/src/assets/images/meme_chill_guy_1795755031045.jpg", uploader_name: "2026 Viral Pack", favorited: true },
+      { id: 906, title: "Locked In", category: "reactions", is_pack_2026: true, tags: ["viral", "2026", "locked", "focus", "gaming", "clutch", "reaction"], url: "/src/assets/images/meme_locked_in_1795755031728.jpg", uploader_name: "2026 Viral Pack", favorited: false },
+      { id: 907, title: "Bombastic Side Eye", category: "reactions", is_pack_2026: true, tags: ["viral", "2026", "side eye", "sus", "suspicious", "judge", "reaction"], url: "/src/assets/images/meme_side_eye_1795755033135.jpg", uploader_name: "2026 Viral Pack", favorited: false },
+      { id: 908, title: "This Is Fine", category: "memes", is_pack_2026: true, tags: ["viral", "2026", "fine", "fire", "chaos", "monday", "memes"], url: "/src/assets/images/meme_this_is_fine_1795755035570.jpg", uploader_name: "2026 Viral Pack", favorited: false },
     ];
+    state.gifVault = defaultRealViralPack.slice();
     state.gifVaultLoaded = true;
-    state.favoriteGifIds = new Set([901, 902]);
-    state.favoriteGifUrls = new Set([state.gifVault[0].url, state.gifVault[1].url]);
+    state.favoriteGifIds = new Set(defaultRealViralPack.filter((g) => g.favorited).map((g) => g.id));
+    state.favoriteGifUrls = new Set(defaultRealViralPack.filter((g) => g.favorited).map((g) => g.url));
 
-    // Add a demo voice memo audio pill + custom emoji & GIF showcase message in #general (channel 202)
+    // Sync any extra prepackaged entries from /.viral_memes_2026.json if present
+    fetch("/.viral_memes_2026.json", { cache: "no-cache" })
+      .then((r) => (r.ok ? r.json() : fetch("/viral_memes_2026.json", { cache: "no-cache" }).then((r2) => (r2.ok ? r2.json() : null))))
+      .then((pack) => {
+        if (!Array.isArray(pack) || pack.length === 0 || !state.demoMode) return;
+        const userUploaded = state.gifVault.filter((g) => !g.is_pack_2026);
+        const mapped = pack
+          .filter((item) => item && typeof item.src_asset === "string" && item.src_asset.startsWith("/src/assets/"))
+          .map((item) => ({
+            id: Number(item.id),
+            title: String(item.title || "2026 Viral Meme"),
+            category: String(item.category || "memes"),
+            tags: Array.isArray(item.tags) ? item.tags : [],
+            tags_raw: Array.isArray(item.tags) ? item.tags.join(", ") : String(item.tags || ""),
+            url: item.src_asset,
+            uploader_name: "2026 Viral Pack",
+            favorited: Boolean(item.favorited_default),
+            is_pack_2026: true,
+          }));
+        if (mapped.length === 0) return;
+        state.gifVault = [...userUploaded, ...mapped];
+        state.favoriteGifIds = new Set(mapped.filter((g) => g.favorited).map((g) => g.id));
+        state.favoriteGifUrls = new Set(mapped.filter((g) => g.favorited).map((g) => g.url));
+        renderGifVaultGrid();
+      })
+      .catch(() => {});
+
+    // Add a demo audio clip & meme message in #general (channel 202)
     if (demoStore.messagesByChannel[202]) {
       demoStore.messagesByChannel[202].push(
         {
           id: 5007, channel_id: 202, user_id: maya.id, display_name: maya.display_name, username: maya.username,
           discriminator: maya.discriminator, avatar_color: maya.avatar_color, created_at: now - 160,
-          content: "Try typing `:netpys:` or `:lan_bolt:` right in the composer :netpys: :lan_bolt: — also here's a quick offline audio test clip:",
+          content: "Quick synth check :netpys: :lan_bolt:",
           reactions: [{ user_id: devon.id, emoji: "🔥" }], poll: null, reply_preview: null,
           attachment: {
-            id: 6102, filename: "lan_synth_check.wav", filesize: 24800, filetype: "audio/wav",
+            id: 6102, filename: "synth_check.wav", filesize: 24800, filetype: "audio/wav",
             url: makeOfflineWav([[440, 0.2], [554.37, 0.2], [659.25, 0.2], [880, 0.45]], "sine"),
             download_url: makeOfflineWav([[440, 0.2], [554.37, 0.2], [659.25, 0.2], [880, 0.45]], "sine"),
           },
         },
         {
-          id: 5008, channel_id: 202, user_id: devon.id, display_name: devon.display_name, username: devon.username,
+          id: 5013, channel_id: 202, user_id: devon.id, display_name: devon.display_name, username: devon.username,
           discriminator: devon.discriminator, avatar_color: devon.avatar_color, created_at: now - 95,
-          content: "Hover this offline LAN GIF to star it into your Favorites, or click to zoom in the Lightbox!",
+          content: "That build went through clean",
           gif_url: state.gifVault[0].url,
           reactions: [], poll: null, reply_preview: null, attachment: null,
+        },
+        {
+          id: 5014, channel_id: 202, user_id: me.id, display_name: me.display_name, username: me.username,
+          discriminator: me.discriminator, avatar_color: me.avatar_color, created_at: now - 60,
+          content: "Shipping this tonight — thanks everyone!",
+          reactions: [{ user_id: maya.id, emoji: "🚀" }], poll: null, reply_preview: null, attachment: null,
         }
       );
     }
+
+    const mkRead = (u, lastMsgId, readAt) => ({
+      user_id: u.id,
+      last_read_msg_id: lastMsgId,
+      read_at: readAt,
+      display_name: u.display_name,
+      username: u.username,
+      avatar_color: u.avatar_color,
+      avatar_url: u.avatar_url || "",
+      avatar_decoration: u.avatar_decoration || "",
+      status: u.status,
+      last_seen: u.last_seen || now,
+    });
+
+    demoStore.readsByChannel = {
+      201: [mkRead(maya, 5001, now - 6500), mkRead(jordan, 5001, now - 4800), mkRead(devon, 5001, now - 3100)],
+      202: [mkRead(maya, 5014, now - 35), mkRead(devon, 5014, now - 42), mkRead(jordan, 5012, now - 720)],
+      203: [mkRead(jordan, 5020, now - 950)],
+      205: [mkRead(sam, 5030, now - 5400)],
+      301: [mkRead(maya, 5042, now - 720)],
+      302: [mkRead(jordan, 5043, now - 1650)],
+    };
+    state.channelReads = {};
+    Object.entries(demoStore.readsByChannel).forEach(([cid, list]) => {
+      state.channelReads[String(cid)] = list.map((r) => ({ ...r }));
+    });
 
     state.unread = { "203": 1, "301": 1 };
     state.rtc.rooms = {
@@ -1953,13 +2347,13 @@
     updateDemoIndicators();
     renderAll();
     selectHome("friends");
-    showToast("NetPyS Networkless UI Demo Mode active", "success", { title: "Demo Mode Ready" });
+    showToast("Previewing locally with sample data.", "success", { title: "Demo Mode" });
   }
 
   function updateDemoIndicators() {
     $("demo-mode-strip").classList.toggle("hidden", !state.demoMode || state.demoBannerDismissed);
-    $("runtime-mode-label").textContent = state.demoMode ? "Offline UI Demo Mode (Zero Network)" : "Live NetPyS LAN Server";
-    $("btn-settings-toggle-demo").textContent = state.demoMode ? "Exit Demo to Auth Screen" : "Switch to UI Demo Mode";
+    $("runtime-mode-label").textContent = state.demoMode ? "Demo Mode" : "Live Server";
+    $("btn-settings-toggle-demo").textContent = state.demoMode ? "Exit Demo" : "Switch to Demo Mode";
     $("btn-settings-reset-demo").classList.toggle("hidden", !state.demoMode);
   }
 
@@ -2032,6 +2426,7 @@
     state.friends = data.friends || [];
     state.allUsers = data.all_users || [];
     state.unread = data.unread || {};
+    state.channelReads = {};
     state.rtc.rooms = data.rtc_rooms || {};
     state.serverRoleStyles = data.server_role_styles || {};
     state.userNotes = data.user_notes || {};
@@ -2068,8 +2463,7 @@
     const idSet = new Set(changedIds.map((x) => Number(x)));
     const activeDm = getActiveDm();
     if (activeDm && state.activeView === "chat" && idSet.has(Number(activeDm.peer_id))) {
-      const dmStatus = [activeDm.peer_custom_status_emoji, activeDm.peer_custom_status].filter(Boolean).join(" ").trim();
-      $("stage-topic").textContent = `${handleOf(activeDm)} · ${dmStatus || statusLabel(activeDm.peer_status)}`;
+      renderDmHeaderPresence(activeDm);
     }
     const pop = $("user-popout");
     if (pop && !pop.classList.contains("hidden") && state.popoutUserId && idSet.has(Number(state.popoutUserId))) {
@@ -2087,13 +2481,22 @@
           cutout: "cutout-popout",
         });
       }
+      const lsEl = $("full-prof-last-seen");
+      if (u && lsEl) {
+        const isOnline = u.status === "online";
+        lsEl.className = `popout-last-seen ${isOnline ? "is-online" : ""}`;
+        lsEl.innerHTML = isOnline
+          ? `<span class="presence-live-dot"></span><span>Online</span>`
+          : escapeHtml(formatLastSeen(resolveLastSeenTs(u), u.status));
+        lsEl.classList.remove("hidden");
+      }
     }
   }
 
-  function applyPresenceSnapshot(statuses) {
+  function applyPresenceSnapshot(statuses, lastSeenMap = null) {
     if (!statuses || typeof statuses !== "object") return;
     const changed = [];
-    const checkAndSet = (obj, idKey, statusKey) => {
+    const checkAndSet = (obj, idKey, statusKey, lastSeenKey) => {
       if (!obj || obj[idKey] === undefined || obj[idKey] === null) return;
       const key = String(obj[idKey]);
       if (Object.prototype.hasOwnProperty.call(statuses, key)) {
@@ -2103,12 +2506,19 @@
           changed.push(Number(obj[idKey]));
         }
       }
+      if (lastSeenMap && Object.prototype.hasOwnProperty.call(lastSeenMap, key)) {
+        const nextLs = Number(lastSeenMap[key] || 0);
+        if (nextLs > 0 && Number(obj[lastSeenKey] || 0) !== nextLs) {
+          obj[lastSeenKey] = nextLs;
+          changed.push(Number(obj[idKey]));
+        }
+      }
     };
-    if (state.user) checkAndSet(state.user, "id", "status");
-    state.allUsers.forEach((u) => checkAndSet(u, "id", "status"));
-    state.friends.forEach((u) => checkAndSet(u, "id", "status"));
-    state.activeMembers.forEach((u) => checkAndSet(u, "id", "status"));
-    state.dms.forEach((dm) => checkAndSet(dm, "peer_id", "peer_status"));
+    if (state.user) checkAndSet(state.user, "id", "status", "last_seen");
+    state.allUsers.forEach((u) => checkAndSet(u, "id", "status", "last_seen"));
+    state.friends.forEach((u) => checkAndSet(u, "id", "status", "last_seen"));
+    state.activeMembers.forEach((u) => checkAndSet(u, "id", "status", "last_seen"));
+    state.dms.forEach((dm) => checkAndSet(dm, "peer_id", "peer_status", "peer_last_seen"));
 
     if (changed.length > 0) {
       renderUserDock();
@@ -2123,7 +2533,7 @@
     if (state.demoMode || !state.user) return;
     try {
       const res = await api("/api/presence/ping", { method: "POST", body: {} });
-      if (res?.statuses) applyPresenceSnapshot(res.statuses);
+      if (res?.statuses) applyPresenceSnapshot(res.statuses, res.last_seen || null);
     } catch (_) {}
   }
 
@@ -2196,6 +2606,55 @@
       if (state.messages.length !== before) renderMessages(false);
     });
 
+    es.addEventListener("file_deleted", (e) => {
+      const d = JSON.parse(e.data);
+      const fid = Number(d.file_id);
+      let changed = false;
+      state.messages.forEach((m) => {
+        if (m.attachment && Number(m.attachment.id) === fid) {
+          m.attachment = null;
+          changed = true;
+        }
+      });
+      if (changed && state.activeView === "chat" && Number(state.activeChannelId) === Number(d.channel_id)) {
+        renderMessages(false);
+      }
+      removeFileRowFromModal(fid);
+    });
+
+    es.addEventListener("file_restored", (e) => {
+      const d = JSON.parse(e.data);
+      const fid = Number(d.file_id);
+      const msgIdSet = new Set((d.message_ids || []).map((id) => Number(id)));
+      let changed = false;
+      if (d.file) {
+        state.messages.forEach((m) => {
+          if (Number(m.attachment_file_id) === fid || msgIdSet.has(Number(m.id))) {
+            m.attachment = d.file;
+            m.attachment_file_id = fid;
+            changed = true;
+          }
+        });
+      }
+      if (changed && state.activeView === "chat" && Number(state.activeChannelId) === Number(d.channel_id)) {
+        renderMessages(false);
+      }
+      if (!$("channelFilesModal")?.classList.contains("hidden") && Number(state.activeChannelId) === Number(d.channel_id)) {
+        openChannelFilesModal();
+      }
+    });
+
+    es.addEventListener("file_purged", (e) => {
+      const d = JSON.parse(e.data);
+      const fid = Number(d.file_id);
+      state.messages.forEach((m) => {
+        if (Number(m.attachment_file_id) === fid) {
+          m.attachment_file_id = null;
+          m.attachment = null;
+        }
+      });
+    });
+
     es.addEventListener("message_pin", (e) => {
       const d = JSON.parse(e.data);
       const m = state.messages.find((x) => x.id === d.message_id);
@@ -2230,12 +2689,24 @@
       renderTypingIndicator();
     });
 
+    es.addEventListener("channel_read", (e) => {
+      const d = JSON.parse(e.data);
+      const changed = upsertChannelRead(d);
+      if (changed && state.activeView === "chat" && Number(state.activeChannelId) === Number(d.channel_id)) {
+        renderMessages(false);
+        const modal = $("seenByModal");
+        if (modal && !modal.classList.contains("hidden") && state.seenByModalMsgId) {
+          openSeenByModal(state.seenByModalMsgId);
+        }
+      }
+    });
+
     es.addEventListener("presence_update", (e) => {
       const d = JSON.parse(e.data);
       const uid = Number(d.user_id);
       const patch = (u) => {
         const fields = [
-          "display_name", "status", "custom_status", "custom_status_emoji",
+          "display_name", "status", "last_seen", "custom_status", "custom_status_emoji",
           "pronouns", "bio", "avatar_color", "avatar_url",
           "banner_color", "banner_url", "banner_gradient",
           "avatar_decoration", "profile_theme_primary", "profile_theme_accent",
@@ -2258,6 +2729,7 @@
           avatar_color: d.avatar_color || "#5865F2",
           banner_color: d.banner_color || d.avatar_color || "#5865F2",
           status: d.status || "online",
+          last_seen: d.last_seen || Math.floor(Date.now() / 1000),
           custom_status: d.custom_status || "",
           badges: d.badges || [],
         });
@@ -2267,6 +2739,7 @@
       state.dms.filter((dm) => Number(dm.peer_id) === uid).forEach((dm) => {
         if (d.display_name !== undefined) dm.peer_display_name = d.display_name;
         if (d.status !== undefined) dm.peer_status = d.status;
+        if (d.last_seen !== undefined) dm.peer_last_seen = d.last_seen;
         if (d.custom_status !== undefined) dm.peer_custom_status = d.custom_status;
         if (d.custom_status_emoji !== undefined) dm.peer_custom_status_emoji = d.custom_status_emoji;
         if (d.avatar_color !== undefined) dm.peer_avatar_color = d.avatar_color;
@@ -2697,12 +3170,13 @@
           const active = (state.activeView === "chat" && Number(state.activeChannelId) === Number(ch.id)) || (isVoice && Number(state.rtc.channelId) === Number(ch.id));
           const unread = state.unread[String(ch.id)] || 0;
           const iconId = ch.type === "announcement" ? "#icon-megaphone" : isVoice ? "#icon-speaker" : "#icon-hash";
+          const canDeleteCh = staff && !isLastTextChannel(ch);
           html += `
             <div class="channel-row ${active ? "active" : ""} ${unread > 0 ? "has-unread" : ""}" data-ch-id="${ch.id}" data-ch-type="${ch.type}">
               <svg class="channel-row-icon" width="18" height="18"><use href="${iconId}"/></svg>
               <span class="channel-row-label">${escapeHtml(ch.name)}</span>
               ${unread > 0 ? `<span class="channel-unread-num">${unread}</span>` : ""}
-              ${staff ? `<button class="channel-del-btn" type="button" data-del-ch="${ch.id}" title="Delete Channel"><svg width="14" height="14"><use href="#icon-trash"/></svg></button>` : ""}
+              ${canDeleteCh ? `<button class="channel-del-btn" type="button" data-del-ch="${ch.id}" title="Delete Channel"><svg width="14" height="14"><use href="#icon-trash"/></svg></button>` : ""}
             </div>
           `;
           if (isVoice) {
@@ -2759,13 +3233,20 @@
           const unread = state.unread[String(dm.id)] || 0;
           const dn = displayNameOf(dm);
           const inCall = (state.rtc.rooms[String(dm.id)] || []).length > 0;
+          const isOnline = dm.peer_status === "online";
           const dmStatus = [dm.peer_custom_status_emoji, dm.peer_custom_status].filter(Boolean).join(" ").trim();
+          const subLine = inCall
+            ? "In P2P Call"
+            : isOnline
+            ? (dmStatus || "Online")
+            : formatLastSeen(resolveLastSeenTs(dm), dm.peer_status);
+          const subCls = !inCall && isOnline && !dmStatus ? "is-online" : (!inCall && !isOnline ? "is-last-seen" : "");
           html += `
             <div class="dm-row ${active ? "active" : ""}" data-dm-id="${dm.id}">
               ${renderAvatarHtml(dm, "size-32", { status: dm.peer_status, cutout: "cutout-sidebar", serverContext: false })}
               <div class="dm-row-meta">
                 <div class="dm-row-name">${escapeHtml(dn)}</div>
-                <div class="dm-row-status">${inCall ? "In P2P Call" : escapeHtml(dmStatus || statusLabel(dm.peer_status))}</div>
+                <div class="dm-row-status ${subCls}">${escapeHtml(subLine)}</div>
               </div>
               ${unread > 0 ? `<span class="channel-unread-num">${unread}</span>` : ""}
             </div>
@@ -2881,7 +3362,7 @@
       const dn = displayNameOf(dm);
       $("stage-icon").innerHTML = `<use href="#icon-chat"/>`;
       $("stage-title").textContent = dn;
-      $("stage-topic").textContent = `${handleOf(dm)} · ${dm.peer_custom_status || statusLabel(dm.peer_status)}`;
+      renderDmHeaderPresence(dm);
       $("composer-input").placeholder = `Message ${dn}`;
       $("btn-dm-voice-call").classList.remove("hidden");
       $("btn-dm-video-call").classList.remove("hidden");
@@ -2904,12 +3385,18 @@
 
     if (state.demoMode) {
       state.messages = (demoStore.messagesByChannel[channelId] || []).slice();
+      if (!state.channelReads[String(channelId)] && demoStore.readsByChannel[channelId]) {
+        state.channelReads[String(channelId)] = demoStore.readsByChannel[channelId].map((r) => ({ ...r }));
+      }
       renderMessages(true);
       if (switchedChannel) triggerPanelTransition($("message-feed"), "stage-transition-in");
+      const last = state.messages[state.messages.length - 1];
+      if (last) markChannelRead(channelId, last.id);
     } else {
       try {
         const data = await api(`/api/channels/${channelId}/messages`);
         state.messages = data.messages || [];
+        state.channelReads[String(channelId)] = Array.isArray(data.reads) ? data.reads : [];
         renderMessages(true);
         if (switchedChannel) triggerPanelTransition($("message-feed"), "stage-transition-in");
         const last = state.messages[state.messages.length - 1];
@@ -2923,9 +3410,27 @@
 
   async function markChannelRead(channelId, lastMessageId) {
     delete state.unread[String(channelId)];
-    if (state.demoMode) return;
+    if (!lastMessageId) return;
+    if (state.demoMode) {
+      if (state.user) {
+        const rec = {
+          channel_id: Number(channelId),
+          user_id: state.user.id,
+          last_read_msg_id: Number(lastMessageId),
+          read_at: Math.floor(Date.now() / 1000),
+          display_name: displayNameOf(state.user),
+          username: state.user.username,
+          avatar_color: state.user.avatar_color,
+          avatar_url: state.user.avatar_url || "",
+        };
+        upsertChannelRead(rec);
+        demoStore.readsByChannel[channelId] = (state.channelReads[String(channelId)] || []).map((r) => ({ ...r }));
+      }
+      return;
+    }
     try {
-      await api(`/api/channels/${channelId}/read`, { method: "POST", body: { last_message_id: lastMessageId } });
+      const res = await api(`/api/channels/${channelId}/read`, { method: "POST", body: { last_message_id: lastMessageId } });
+      if (res?.read) upsertChannelRead(res.read);
     } catch (_) {}
   }
 
@@ -2992,6 +3497,47 @@
     let prevMsg = null;
     const srv = getServerById(state.activeServerId);
     const staffCanModerate = canManageServer(srv);
+    const isServerChat = !dm && state.activeServerId !== null;
+    const channelReads = getChannelReads(state.activeChannelId);
+
+    // Precompute WhatsApp-style Seen By watermarks for server channels & latest seen DM outgoing msg
+    const watermarkReadersByMsg = new Map();
+    let latestDmSeenMsgId = null;
+    let latestDmSeenAt = 0;
+
+    if (!state.isSearching && state.messages.length > 0) {
+      if (dm) {
+        const peerRead = channelReads.find((r) => Number(r.user_id) === Number(dm.peer_id));
+        if (peerRead && Number(peerRead.last_read_msg_id || 0) > 0) {
+          for (let i = state.messages.length - 1; i >= 0; i--) {
+            const m = state.messages[i];
+            if (state.user && Number(m.user_id) === Number(state.user.id) && Number(m.id) <= Number(peerRead.last_read_msg_id)) {
+              latestDmSeenMsgId = Number(m.id);
+              latestDmSeenAt = Number(peerRead.read_at || 0);
+              break;
+            }
+          }
+        }
+      } else if (isServerChat) {
+        for (const r of channelReads) {
+          if (state.user && Number(r.user_id) === Number(state.user.id)) continue;
+          const rLastId = Number(r.last_read_msg_id || 0);
+          if (rLastId <= 0) continue;
+          let targetMsgId = null;
+          for (let i = state.messages.length - 1; i >= 0; i--) {
+            const m = state.messages[i];
+            if (Number(m.id) <= rLastId && Number(m.user_id) !== Number(r.user_id)) {
+              targetMsgId = Number(m.id);
+              break;
+            }
+          }
+          if (targetMsgId !== null) {
+            if (!watermarkReadersByMsg.has(targetMsgId)) watermarkReadersByMsg.set(targetMsgId, []);
+            watermarkReadersByMsg.get(targetMsgId).push(r);
+          }
+        }
+      }
+    }
 
     for (const msg of state.messages) {
       const dateStr = formatDateHeader(msg.created_at);
@@ -3015,6 +3561,14 @@
         (state.activeServerId !== null && (msg.server_nickname || authorObj?.nickname)) ||
         displayNameOf(authorObj || msg);
       const roleStyle = state.activeServerId !== null ? getMemberRoleStyle(msg, state.activeServerId) : null;
+      const msgReaders = getReadersForMessage(state.activeChannelId, msg);
+      const isSeen = msgReaders.length > 0;
+      const receiptTitle = dm
+        ? (isSeen ? `Seen ${formatSeenTimestamp(msgReaders[0].read_at)}` : "Sent")
+        : (isSeen ? `Seen by ${msgReaders.length} — click for info` : "Sent — click for info");
+      const receiptHtml = isMine
+        ? `<button type="button" class="msg-receipt ${isSeen ? "is-seen" : "is-sent"} ${grouped ? "is-grouped-receipt" : ""}" data-seen-msg-id="${msg.id}" title="${escapeAttr(receiptTitle)}" aria-label="${escapeAttr(receiptTitle)}"><svg width="14" height="14"><use href="${isSeen ? "#icon-check-double" : "#icon-check"}"/></svg></button>`
+        : "";
 
       let rowClass = "msg-row";
       if (!grouped) rowClass += " has-header";
@@ -3031,6 +3585,7 @@
           <button class="toolbar-btn" type="button" data-action="quick-react" data-msg-id="${msg.id}" data-emoji="🔥" title="React 🔥">🔥</button>
           <button class="toolbar-btn" type="button" data-action="emoji-react" data-msg-id="${msg.id}" title="Add Reaction"><svg width="16" height="16"><use href="#icon-smile"/></svg></button>
           <button class="toolbar-btn" type="button" data-action="reply" data-msg-id="${msg.id}" title="Reply"><svg width="16" height="16"><use href="#icon-reply"/></svg></button>
+          <button class="toolbar-btn" type="button" data-action="seen-by" data-msg-id="${msg.id}" title="${dm ? "Message Info" : "Seen By"}"><svg width="16" height="16"><use href="#icon-check-double"/></svg></button>
           <button class="toolbar-btn" type="button" data-action="pin" data-msg-id="${msg.id}" title="${msg.pinned ? "Unpin" : "Pin"} Message"><svg width="15" height="15"><use href="#icon-pin"/></svg></button>
           ${isMine ? `<button class="toolbar-btn" type="button" data-action="edit" data-msg-id="${msg.id}" title="Edit"><svg width="15" height="15"><use href="#icon-edit"/></svg></button>` : ""}
           ${canDelete ? `<button class="toolbar-btn danger" type="button" data-action="delete" data-msg-id="${msg.id}" title="Delete"><svg width="15" height="15"><use href="#icon-trash"/></svg></button>` : ""}
@@ -3058,6 +3613,7 @@
           <div class="msg-header">
             <span class="msg-author" data-user-popout="${msg.user_id}">${renderStyledRoleName(authorName, roleStyle, { showIcon: true, iconSize: 14 })}</span>
             <span class="msg-time">${escapeHtml(formatTime(msg.created_at))}</span>
+            ${receiptHtml}
             ${msg.pinned ? `<span class="msg-pin-flag"><svg width="11" height="11"><use href="#icon-pin"/></svg>Pinned</span>` : ""}
           </div>
         `;
@@ -3076,7 +3632,9 @@
           </div>
         `;
       } else if (msg.content) {
-        html += `<div class="msg-body">${renderMarkdown(msg.content)}${msg.edited ? `<span class="msg-edited-tag">(edited)</span>` : ""}</div>`;
+        html += `<div class="msg-body">${renderMarkdown(msg.content)}${msg.edited ? `<span class="msg-edited-tag">(edited)</span>` : ""}${grouped ? receiptHtml : ""}</div>`;
+      } else if (grouped && receiptHtml) {
+        html += `<div class="msg-body">${receiptHtml}</div>`;
       }
 
       // Offline LAN GIF Embed with Hover Favorite Star & Lightbox Zoom
@@ -3105,9 +3663,9 @@
         `;
       }
 
-      // Scoped Attachment with Direct Download Option
+      // Scoped Attachment with Direct Download & 10s Undo Delete Option
       if (msg.attachment && isSafeMediaUrl(msg.attachment.url)) {
-        html += renderAttachmentHtml(msg.attachment);
+        html += renderAttachmentHtml(msg.attachment, msg);
       }
 
       // Interactive Poll
@@ -3129,6 +3687,33 @@
           html += `<button class="reaction-btn ${info.mine ? "reacted" : ""}" type="button" data-action="quick-react" data-msg-id="${msg.id}" data-emoji="${escapeAttr(emoji)}"><span>${escapeHtml(emoji)}</span><span>${info.count}</span></button>`;
         }
         html += `</div>`;
+      }
+
+      // WhatsApp-style Seen By Footer
+      if (dm && latestDmSeenMsgId !== null && Number(msg.id) === latestDmSeenMsgId) {
+        const seenLabel = latestDmSeenAt ? `Seen ${formatSeenTimestamp(latestDmSeenAt)}` : "Seen";
+        html += `
+          <button type="button" class="msg-seen-by-row is-dm-seen" data-seen-msg-id="${msg.id}" title="View message info">
+            <span class="msg-seen-check"><svg width="14" height="14"><use href="#icon-check-double"/></svg></span>
+            <span class="msg-seen-label">${escapeHtml(seenLabel)}</span>
+          </button>
+        `;
+      } else if (isServerChat && watermarkReadersByMsg.has(Number(msg.id))) {
+        const wmReaders = watermarkReadersByMsg.get(Number(msg.id));
+        const shown = wmReaders.slice(0, 4);
+        const firstNames = shown.slice(0, 2).map((r) => readerDisplayName(r, true).split(" ")[0]);
+        const extraCount = wmReaders.length - firstNames.length;
+        const namesLabel =
+          extraCount > 0
+            ? `Seen by ${firstNames.join(", ")} +${extraCount}`
+            : `Seen by ${firstNames.join(", ")}`;
+        html += `
+          <button type="button" class="msg-seen-by-row" data-seen-msg-id="${msg.id}" title="View who saw this message">
+            <span class="msg-seen-check"><svg width="13" height="13"><use href="#icon-check-double"/></svg></span>
+            <span class="msg-seen-avatars">${shown.map((r) => renderMiniSeenAvatar(r, true)).join("")}</span>
+            <span class="msg-seen-label">${escapeHtml(namesLabel)}</span>
+          </button>
+        `;
       }
 
       html += `</div>`;
@@ -3157,12 +3742,13 @@
     }
   }
 
-  function renderAttachmentHtml(att) {
+  function renderAttachmentHtml(att, msg = null) {
     const url = escapeAttr(att.url);
     const dlUrl = escapeAttr(att.download_url || att.url);
     const fname = escapeHtml(att.filename);
     const fsize = escapeHtml(formatBytes(att.filesize));
     const ftype = att.filetype || "";
+    const canDel = Boolean(att.id && canDeleteChannelFile(att, msg));
 
     const dlBtn = `
       <a class="msg-att-dl-btn" href="${dlUrl}" download="${escapeAttr(att.filename)}" title="Download ${escapeAttr(att.filename)}">
@@ -3170,6 +3756,16 @@
         <span>Download</span>
       </a>
     `;
+
+    const delBtn = canDel
+      ? `
+      <button type="button" class="msg-att-del-btn" data-delete-file="${escapeAttr(att.id)}" data-delete-filename="${escapeAttr(att.filename)}" title="Delete file from server (10s Undo)" aria-label="Delete ${escapeAttr(att.filename)}">
+        <svg width="14" height="14"><use href="#icon-trash"/></svg>
+      </button>
+      `
+      : "";
+
+    const actionGroup = `<div class="msg-att-actions">${dlBtn}${delBtn}</div>`;
 
     if (ftype.startsWith("image/")) {
       return `
@@ -3181,7 +3777,7 @@
                 <div class="msg-att-card-name">${fname}</div>
                 <div class="msg-att-card-size">${fsize}</div>
               </div>
-              ${dlBtn}
+              ${actionGroup}
             </div>
           </div>
         </div>
@@ -3197,7 +3793,7 @@
                 <div class="msg-att-card-name">${fname}</div>
                 <div class="msg-att-card-size">${fsize}</div>
               </div>
-              ${dlBtn}
+              ${actionGroup}
             </div>
           </div>
         </div>
@@ -3213,7 +3809,7 @@
               <span class="lc-audio-name" title="${escapeAttr(att.filename)}">${fname}</span>
               <span class="lc-audio-size">${fsize}</span>
             </div>
-            ${dlBtn}
+            ${actionGroup}
           </div>
           <div class="lc-audio-controls">
             <button type="button" class="lc-audio-play-btn" data-audio-play="1" aria-label="Play audio">
@@ -3238,7 +3834,7 @@
             <div class="msg-att-card-name">${fname}</div>
             <div class="msg-att-card-size">${fsize}</div>
           </div>
-          ${dlBtn}
+          ${actionGroup}
         </div>
       </div>
     `;
@@ -3483,6 +4079,151 @@
   // =========================================================================
   // SCOPED CHANNEL / DM FILES MODAL (NO GLOBAL VAULT)
   // =========================================================================
+  function canDeleteChannelFile(fileObj, msg = null) {
+    if (!state.user || !fileObj) return false;
+    const uploaderId = fileObj.uploader_id ?? msg?.user_id;
+    if (uploaderId && Number(uploaderId) === Number(state.user.id)) return true;
+    const srv = getActiveServer();
+    if (srv && canManageServer(srv)) return true;
+    return false;
+  }
+
+  function removeFileRowFromModal(fileId) {
+    const list = $("channel-files-list");
+    if (!list) return;
+    const row = list.querySelector(`[data-file-row-id="${CSS.escape(String(fileId))}"]`);
+    if (row) row.remove();
+    if (!list.querySelector(".channel-file-row")) {
+      list.innerHTML = `
+        <div class="empty-state">
+          <svg width="34" height="34"><use href="#icon-paperclip"/></svg>
+          <p>No files have been sent in this conversation yet.</p>
+        </div>
+      `;
+    }
+  }
+
+  const pendingDemoFileDeletions = new Map();
+
+  async function deleteServerFile(fileId, filename = "file") {
+    const fid = Number(fileId);
+    if (!fid) return;
+    const labelName = String(filename || "file");
+    const activeChId = Number(state.activeChannelId);
+
+    if (state.demoMode) {
+      const chMsgs = demoStore.messagesByChannel[activeChId] || [];
+      const affected = [];
+      chMsgs.forEach((m) => {
+        if (m.attachment && Number(m.attachment.id) === fid) {
+          affected.push({ msg: m, attachment: m.attachment });
+          m.attachment = null;
+        }
+      });
+      state.messages.forEach((m) => {
+        if (m.attachment && Number(m.attachment.id) === fid) {
+          if (!affected.some((a) => a.msg === m)) affected.push({ msg: m, attachment: m.attachment });
+          m.attachment = null;
+        }
+      });
+      renderMessages(false);
+      removeFileRowFromModal(fid);
+
+      const timer = setTimeout(() => {
+        pendingDemoFileDeletions.delete(fid);
+        affected.forEach(({ msg }) => {
+          msg.attachment_file_id = null;
+        });
+      }, 10000);
+      pendingDemoFileDeletions.set(fid, { timer, affected, channelId: activeChId });
+
+      showToast("", "warning", {
+        title: "Deleting File",
+        countdownSeconds: 10,
+        actionLabel: "Undo",
+        formatMessage: (secs) => `"${labelName}" will be permanently deleted from this device in ${secs}s.`,
+        onAction: () => {
+          const rec = pendingDemoFileDeletions.get(fid);
+          if (!rec) {
+            showToast("Undo window already expired.", "danger");
+            return;
+          }
+          clearTimeout(rec.timer);
+          pendingDemoFileDeletions.delete(fid);
+          rec.affected.forEach(({ msg, attachment }) => {
+            msg.attachment = attachment;
+            msg.attachment_file_id = fid;
+          });
+          if (Number(state.activeChannelId) === rec.channelId) {
+            renderMessages(false);
+            if (!$("channelFilesModal")?.classList.contains("hidden")) {
+              openChannelFilesModal();
+            }
+          }
+          showToast(`"${labelName}" was restored before deletion.`, "success", { title: "File Restored" });
+        },
+      });
+      return;
+    }
+
+    try {
+      const res = await api(`/api/files/${fid}`, { method: "DELETE" });
+      const undoToken = res.undo_token || "";
+      const undoSecs = Number(res.undo_seconds) || 10;
+      const resolvedName = res.filename || labelName;
+
+      // Immediately hide attachment in local chat & shared files modal while 10s timer runs on server
+      const detached = [];
+      state.messages.forEach((m) => {
+        if (m.attachment && Number(m.attachment.id) === fid) {
+          detached.push({ msg: m, attachment: m.attachment });
+          m.attachment = null;
+        }
+      });
+      if (detached.length > 0) renderMessages(false);
+      removeFileRowFromModal(fid);
+
+      showToast("", "warning", {
+        title: "Deleting File",
+        countdownSeconds: undoSecs,
+        actionLabel: "Undo",
+        formatMessage: (secs) => `"${resolvedName}" will be permanently deleted from this device in ${secs}s.`,
+        onAction: async () => {
+          try {
+            const restored = await api(`/api/files/${fid}/undo`, {
+              method: "POST",
+              body: { undo_token: undoToken },
+            });
+            const restoredFile = restored.file;
+            if (restoredFile) {
+              const msgIdSet = new Set((restored.message_ids || []).map((id) => Number(id)));
+              state.messages.forEach((m) => {
+                if (Number(m.attachment_file_id) === fid || msgIdSet.has(Number(m.id))) {
+                  m.attachment = restoredFile;
+                  m.attachment_file_id = fid;
+                }
+              });
+              renderMessages(false);
+            } else if (detached.length > 0) {
+              detached.forEach(({ msg, attachment }) => {
+                msg.attachment = attachment;
+              });
+              renderMessages(false);
+            }
+            if (!$("channelFilesModal")?.classList.contains("hidden")) {
+              openChannelFilesModal();
+            }
+            showToast(`"${resolvedName}" was restored before disk deletion.`, "success", { title: "File Restored" });
+          } catch (undoErr) {
+            showToast(undoErr.message || "Could not restore file", "danger");
+          }
+        },
+      });
+    } catch (err) {
+      showToast(err.message || "Failed to delete file", "danger");
+    }
+  }
+
   async function openChannelFilesModal() {
     if (!state.activeChannelId) return;
     const dm = getActiveDm();
@@ -3496,6 +4237,7 @@
       const msgs = demoStore.messagesByChannel[state.activeChannelId] || [];
       files = msgs.filter((m) => m.attachment).map((m) => ({
         ...m.attachment,
+        uploader_id: m.attachment.uploader_id ?? m.user_id,
         display_name: m.display_name || displayNameOf(state.user),
       })).reverse();
     } else {
@@ -3521,8 +4263,9 @@
         const safeUrl = isSafeMediaUrl(f.url) ? escapeAttr(f.url) : "#";
         const safeDl = isSafeMediaUrl(f.download_url || f.url) ? escapeAttr(f.download_url || f.url) : "#";
         const isImg = (f.filetype || "").startsWith("image/");
+        const canDel = Boolean(f.id && canDeleteChannelFile(f));
         return `
-          <div class="channel-file-row">
+          <div class="channel-file-row" data-file-row-id="${escapeAttr(f.id)}">
             <div class="channel-file-left">
               <div class="channel-file-thumb">
                 ${isImg ? `<img src="${safeUrl}" alt="${escapeAttr(f.filename)}" data-lightbox-src="${safeUrl}" data-lightbox-dl="${safeDl}" data-lightbox-name="${escapeAttr(f.filename)}" />` : `<svg width="20" height="20"><use href="#icon-file"/></svg>`}
@@ -3532,10 +4275,17 @@
                 <div class="msg-att-card-size">${escapeHtml(formatBytes(f.filesize))} · Shared by ${escapeHtml(f.display_name || f.username || "Member")}</div>
               </div>
             </div>
-            <a class="msg-att-dl-btn" href="${safeDl}" download="${escapeAttr(f.filename)}">
-              <svg width="14" height="14"><use href="#icon-download"/></svg>
-              <span>Download</span>
-            </a>
+            <div class="channel-file-actions">
+              <a class="msg-att-dl-btn" href="${safeDl}" download="${escapeAttr(f.filename)}">
+                <svg width="14" height="14"><use href="#icon-download"/></svg>
+                <span>Download</span>
+              </a>
+              ${canDel ? `
+                <button type="button" class="msg-att-del-btn" data-delete-file="${escapeAttr(f.id)}" data-delete-filename="${escapeAttr(f.filename)}" title="Delete file from server (10s Undo)" aria-label="Delete ${escapeAttr(f.filename)}">
+                  <svg width="14" height="14"><use href="#icon-trash"/></svg>
+                </button>
+              ` : ""}
+            </div>
           </div>
         `;
       }).join("");
@@ -3613,16 +4363,16 @@
     state.callPerm.camGranted = false;
     state.callPerm.serverRequested = false;
 
-    $("call-perm-title").textContent = title || "Voice & Video Call";
+    $("call-perm-title").textContent = title || "Voice & Video";
     $("call-perm-sub").textContent = isDm
-      ? "Allow microphone and camera access to start a direct peer-to-peer Wi-Fi call."
-      : "Confirm server call permission and microphone/camera access before connecting.";
+      ? "Allow mic and camera access to start a call."
+      : "Allow mic and camera access to join.";
     const dn = displayNameOf(state.user);
     $("perm-preview-avatar").textContent = initials(dn);
     $("perm-preview-avatar").style.background = state.user?.avatar_color || "#5865F2";
     $("perm-preview-caption").textContent = preferredVideo
-      ? "Click 'Request Mic & Camera' to preview your video"
-      : "Camera preview is off (Voice Ready)";
+      ? "Allow camera to preview video"
+      : "Camera off";
     $("call-perm-error").classList.add("hidden");
 
     refreshCallPermModalState();
@@ -4536,12 +5286,16 @@
           ? `<span class="role-badge mod">MOD</span>`
           : "";
         const subStatus = [m.custom_status_emoji, m.custom_status].filter(Boolean).join(" ").trim();
+        const showLastSeen = isOffline || (m.status !== "online" && !subStatus);
+        const statusLine = showLastSeen
+          ? formatLastSeen(resolveLastSeenTs(m), m.status)
+          : (subStatus || handleOf(m));
         html += `
           <div class="member-row ${isOffline ? "is-offline" : ""}" data-user-popout="${m.id}">
             ${renderAvatarHtml(m, "size-32", { status: m.status, cutout: "cutout-members" })}
             <div class="member-row-info">
               <div class="member-row-name">${styledName}${staffTag}</div>
-              <div class="member-row-status">${escapeHtml(subStatus || handleOf(m))}</div>
+              <div class="member-row-status ${showLastSeen ? "is-last-seen" : ""}">${escapeHtml(statusLine)}</div>
             </div>
           </div>
         `;
@@ -4635,6 +5389,16 @@
       cs.classList.remove("hidden");
     } else {
       cs.classList.add("hidden");
+    }
+
+    const popLs = $("popout-last-seen");
+    if (popLs) {
+      const isOnline = merged.status === "online";
+      popLs.className = `popout-last-seen ${isOnline ? "is-online" : ""}`;
+      popLs.innerHTML = isOnline
+        ? `<span class="presence-live-dot"></span><span>Online</span>`
+        : escapeHtml(formatLastSeen(resolveLastSeenTs(merged), merged.status));
+      popLs.classList.remove("hidden");
     }
 
     $("popout-bio").innerHTML = merged.bio ? renderMarkdown(merged.bio) : `<span style="color:var(--text-muted);">No bio set yet.</span>`;
@@ -4766,6 +5530,16 @@
       cs.classList.remove("hidden");
     } else {
       cs.classList.add("hidden");
+    }
+
+    const fullLs = $("full-prof-last-seen");
+    if (fullLs) {
+      const isOnline = merged.status === "online";
+      fullLs.className = `popout-last-seen ${isOnline ? "is-online" : ""}`;
+      fullLs.innerHTML = isOnline
+        ? `<span class="presence-live-dot"></span><span>Online</span>`
+        : escapeHtml(formatLastSeen(resolveLastSeenTs(merged), merged.status));
+      fullLs.classList.remove("hidden");
     }
 
     $("full-prof-bio").innerHTML = merged.bio ? renderMarkdown(merged.bio) : `<span style="color:var(--text-muted);">No bio set yet.</span>`;
@@ -4986,13 +5760,17 @@
         `;
       }
       const cs = [u.custom_status_emoji, u.custom_status].filter(Boolean).join(" ").trim();
+      const isOfflineLike = u.status !== "online";
+      const subText = isOfflineLike
+        ? formatLastSeen(resolveLastSeenTs(u), u.status)
+        : (cs || statusLabel(u.status));
       return `
         <div class="friend-row">
           <div class="friend-row-left" data-user-popout="${u.id}">
             ${renderAvatarHtml(u, "size-40", { status: u.status, cutout: "cutout-stage", serverContext: false })}
             <div>
               <div><span class="friend-row-name">${escapeHtml(dn)}</span><span class="friend-row-discrim">${escapeHtml(handleOf(u))}</span></div>
-              <div class="friend-row-sub">${escapeHtml(cs || statusLabel(u.status))}</div>
+              <div class="friend-row-sub ${isOfflineLike ? "is-last-seen" : ""}">${escapeHtml(subText)}</div>
             </div>
           </div>
           <div class="friend-row-actions">${actions}</div>
@@ -5012,10 +5790,11 @@
           id: ++demoNextId, type: "dm", peer_id: peer.id, peer_display_name: displayNameOf(peer),
           peer_username: peer.username, peer_discriminator: peer.discriminator,
           peer_avatar_color: peer.avatar_color, peer_banner_color: peer.banner_color,
-          peer_status: peer.status, peer_custom_status: peer.custom_status, peer_bio: peer.bio,
+          peer_status: peer.status, peer_last_seen: peer.last_seen || 0, peer_custom_status: peer.custom_status, peer_bio: peer.bio,
         };
         state.dms.unshift(dm);
         demoStore.messagesByChannel[dm.id] = [];
+        demoStore.readsByChannel[dm.id] = [];
       }
       await selectChannel(dm.id);
       if (startVoiceCall) openCallPermissionModal(dm.id, `DM Call · ${displayNameOf(dm)}`, true, dm.peer_id, false, null);
@@ -6011,7 +6790,13 @@
   function isGifUrl(url) {
     if (!url) return false;
     const u = String(url).toLowerCase();
-    return u.includes("/uploads/gifs/") || u.endsWith(".gif") || u.endsWith(".webp") || u.startsWith("data:image/gif") || u.startsWith("data:image/svg+xml");
+    return (
+      u.includes("/uploads/gifs/") ||
+      u.includes("/src/assets/images/meme_") ||
+      u.endsWith(".gif") ||
+      u.endsWith(".webp") ||
+      u.startsWith("data:image/gif")
+    );
   }
 
   function syncGifFavoriteSets() {
@@ -6347,17 +7132,26 @@
       btn.classList.toggle("active", btn.dataset.gifFilter === state.gifFilter);
     });
 
+    const isAdminUser = state.servers.some((s) => Number(s.owner_id) === Number(state.user?.id));
+
     const filtered = state.gifVault.filter((g) => {
       const isFav = state.favoriteGifIds.has(Number(g.id)) || Boolean(g.favorited);
+      const tagText = Array.isArray(g.tags) ? g.tags.join(" ") : String(g.tags || "");
+      const lowerTags = `${tagText} ${g.tags_raw || ""}`.toLowerCase();
+      const isPack = Boolean(g.is_pack_2026 || String(g.url || "").includes("viral_2026_") || lowerTags.includes("2026"));
+
       if (state.gifFilter === "favorites" && !isFav) return false;
+      if (state.gifFilter === "viral2026" && !isPack) return false;
+      if (state.gifFilter === "memes" && g.category !== "memes" && !lowerTags.includes("meme")) return false;
+      if (state.gifFilter === "reactions" && g.category !== "reactions" && !lowerTags.includes("reaction")) return false;
       if (!q) return true;
-      return `${g.title || ""} ${g.tags || ""} ${g.uploader_name || ""}`.toLowerCase().includes(q);
+      return `${g.title || ""} ${lowerTags} ${g.uploader_name || ""}`.toLowerCase().includes(q);
     });
 
     if (filtered.length === 0) {
       grid.innerHTML = `
         <div class="empty-state" style="grid-column:1/-1;padding:28px 12px;">
-          <p>${state.gifFilter === "favorites" ? "No favorite GIFs yet. Click the star on any GIF in chat or the vault!" : "No LAN GIFs match your search. Click Upload to add one!"}</p>
+          <p>${state.gifFilter === "favorites" ? "No favorite GIFs yet. Click the star on any GIF in chat or the vault!" : "No GIFs match your search. Click Upload to add one!"}</p>
         </div>
       `;
       return;
@@ -6365,13 +7159,24 @@
 
     grid.innerHTML = filtered.map((g) => {
       const isFav = state.favoriteGifIds.has(Number(g.id)) || Boolean(g.favorited);
+      const tagDisplay = Array.isArray(g.tags) ? g.tags.join(", ") : String(g.tags || "");
+      const isPack = Boolean(g.is_pack_2026 || String(g.url || "").includes("viral_2026_") || String(g.url || "").includes("/src/assets/images/meme_"));
+      const canDel = Boolean(state.user && (Number(g.uploader_id) === Number(state.user.id) || isAdminUser || state.demoMode));
       return `
-        <div class="gif-card" data-send-gif-url="${escapeAttr(g.url)}" title="${escapeAttr(g.title || "GIF")}${g.tags ? ` (${escapeAttr(g.tags)})` : ""}">
-          <img src="${escapeAttr(g.url)}" alt="${escapeAttr(g.title || "GIF")}" loading="lazy" />
+        <div class="gif-card" data-send-gif-url="${escapeAttr(g.url)}" title="${escapeAttr(g.title || "GIF")}${tagDisplay ? ` (${escapeAttr(tagDisplay)})` : ""}">
+          <img src="${escapeAttr(g.url)}" alt="${escapeAttr(g.title || "GIF")}" decoding="async" referrerpolicy="no-referrer" />
+          ${isPack ? `<span class="gif-pack-badge">2026</span>` : ""}
           <div class="gif-card-caption">${escapeHtml(g.title || "LAN GIF")}</div>
-          <button type="button" class="gif-star-btn ${isFav ? "is-fav" : ""}" data-toggle-gif-fav="${g.id}" title="${isFav ? "Unfavorite" : "Favorite GIF"}" aria-label="Favorite GIF">
-            <svg width="14" height="14"><use href="${isFav ? "#icon-star-filled" : "#icon-star"}"/></svg>
-          </button>
+          <div class="gif-card-controls">
+            ${canDel ? `
+              <button type="button" class="gif-del-btn" data-delete-gif="${escapeAttr(g.id)}" title="Delete GIF (10s Undo)" aria-label="Delete ${escapeAttr(g.title || "GIF")}">
+                <svg width="13" height="13"><use href="#icon-trash"/></svg>
+              </button>
+            ` : ""}
+            <button type="button" class="gif-star-btn ${isFav ? "is-fav" : ""}" data-toggle-gif-fav="${escapeAttr(g.id)}" title="${isFav ? "Unfavorite" : "Favorite GIF"}" aria-label="Favorite GIF">
+              <svg width="14" height="14"><use href="${isFav ? "#icon-star-filled" : "#icon-star"}"/></svg>
+            </button>
+          </div>
         </div>
       `;
     }).join("");
@@ -6473,8 +7278,8 @@
     });
 
     const rect = anchorEl.getBoundingClientRect();
-    const pickerW = Math.min(392, window.innerWidth - 20);
-    const pickerH = 420;
+    const pickerW = Math.min(432, window.innerWidth - 20);
+    const pickerH = Math.min(472, window.innerHeight - 108);
     const left = Math.min(window.innerWidth - pickerW - 10, Math.max(10, rect.right - pickerW));
     const top = Math.max(12, Math.min(window.innerHeight - pickerH - 12, rect.top - pickerH - 8));
     picker.style.left = `${left}px`;
@@ -6850,8 +7655,8 @@
       if (!srv) return;
       $("invite-code-display").textContent = srv.invite_code || "------";
       $("invite-modal-sub").textContent = srv.require_approval
-        ? "Approval is ON — users entering this code will appear in Join Requests for Admin/Mod approval."
-        : "Auto-Join is ON — anyone on your Wi-Fi with this code joins immediately.";
+        ? "Approval required — new requests appear in Server Settings."
+        : "Anyone with this code can join right away.";
       openModal("inviteModal");
     });
 
@@ -6899,16 +7704,7 @@
       if (delCh) {
         e.stopPropagation();
         const cid = Number(delCh.dataset.delCh);
-        if (state.demoMode) {
-          state.channels = state.channels.filter((c) => Number(c.id) !== cid);
-          renderSidebar();
-          return;
-        }
-        try {
-          await api(`/api/channels/${cid}`, { method: "DELETE" });
-        } catch (err) {
-          showToast(err.message, "danger");
-        }
+        openDeleteChannelConfirm(cid);
         return;
       }
       const catRow = e.target.closest("[data-toggle-cat]");
@@ -7241,6 +8037,22 @@
         renderMessages(false);
         return;
       }
+      const delFileBtn = e.target.closest("[data-delete-file]");
+      if (delFileBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        await deleteServerFile(Number(delFileBtn.dataset.deleteFile), delFileBtn.dataset.deleteFilename || "file");
+        return;
+      }
+
+      const seenBtn = e.target.closest("[data-seen-msg-id]");
+      if (seenBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        openSeenByModal(Number(seenBtn.dataset.seenMsgId));
+        return;
+      }
+
       const saveEditBtn = e.target.closest("[data-save-edit]");
       if (saveEditBtn) {
         await submitMessageEdit(Number(saveEditBtn.dataset.saveEdit));
@@ -7255,7 +8067,10 @@
         if (!msg) return;
         if (action === "quick-react") await toggleReaction(msgId, actBtn.dataset.emoji);
         else if (action === "emoji-react") { e.stopPropagation(); openEmojiPicker(actBtn, { type: "reaction", msgId }); }
-        else if (action === "reply") {
+        else if (action === "seen-by") {
+          e.stopPropagation();
+          openSeenByModal(msgId);
+        } else if (action === "reply") {
           state.replyingTo = { id: msg.id, display_name: displayNameOf(msg), username: msg.username, avatar_color: msg.avatar_color, content: msg.content };
           $("reply-preview-author").textContent = displayNameOf(msg);
           $("reply-preview-bar").classList.remove("hidden");
@@ -7285,8 +8100,15 @@
       else if (e.key === "Enter") { e.preventDefault(); submitMessageEdit(state.editingMsgId); }
     });
 
-    // Scoped Channel Files Lightbox Click
-    $("channel-files-list").addEventListener("click", (e) => {
+    // Scoped Channel Files Lightbox & Delete Click
+    $("channel-files-list").addEventListener("click", async (e) => {
+      const delBtn = e.target.closest("[data-delete-file]");
+      if (delBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        await deleteServerFile(Number(delBtn.dataset.deleteFile), delBtn.dataset.deleteFilename || "file");
+        return;
+      }
       const img = e.target.closest("[data-lightbox-src]");
       if (img) openLightbox(img.dataset.lightboxSrc, img.dataset.lightboxDl, img.dataset.lightboxName);
     });
@@ -7779,34 +8601,86 @@
       const delEmojiBtn = e.target.closest("[data-del-srv-emoji]");
       if (delEmojiBtn) {
         const eid = Number(delEmojiBtn.dataset.delSrvEmoji);
+        const removed = state.customEmojis.find((x) => Number(x.id) === eid);
+        let undoToken = "";
+        let undoSecs = 10;
         if (state.demoMode) {
           state.customEmojis = state.customEmojis.filter((x) => Number(x.id) !== eid);
         } else {
           try {
-            await api(`/api/servers/${srvId}/emojis/${eid}`, { method: "DELETE" });
+            const res = await api(`/api/servers/${srvId}/emojis/${eid}`, { method: "DELETE" });
+            undoToken = res.undo_token || "";
+            undoSecs = Number(res.undo_seconds) || 10;
             state.customEmojis = state.customEmojis.filter((x) => Number(x.id) !== eid);
           } catch (err) { showToast(err.message, "danger"); return; }
         }
         renderServerMediaTab(getServerById(srvId));
         renderEmojiGrid($("emoji-search-input")?.value || "");
-        showToast("Custom emoji removed", "info");
+        const emojiName = removed?.name ? `:${removed.name}:` : "Custom emoji";
+        showToast("", "warning", {
+          title: "Deleting Emoji File",
+          countdownSeconds: undoSecs,
+          actionLabel: "Undo",
+          formatMessage: (secs) => `${emojiName} will be permanently deleted from this device in ${secs}s.`,
+          onAction: async () => {
+            if (state.demoMode) {
+              if (removed && !state.customEmojis.some((x) => Number(x.id) === eid)) state.customEmojis.push(removed);
+            } else {
+              try {
+                const res = await api("/api/files/undo-delete", { method: "POST", body: { undo_token: undoToken } });
+                if (res.emoji && !state.customEmojis.some((x) => Number(x.id) === Number(res.emoji.id))) {
+                  state.customEmojis.push(res.emoji);
+                }
+              } catch (err) { showToast(err.message || "Undo window expired", "danger"); return; }
+            }
+            renderServerMediaTab(getServerById(srvId));
+            renderEmojiGrid($("emoji-search-input")?.value || "");
+            showToast(`${emojiName} restored.`, "success", { title: "File Restored" });
+          },
+        });
         return;
       }
 
       const delStickerBtn = e.target.closest("[data-del-srv-sticker]");
       if (delStickerBtn) {
         const sid = Number(delStickerBtn.dataset.delSrvSticker);
+        const removed = state.customStickers.find((x) => Number(x.id) === sid);
+        let undoToken = "";
+        let undoSecs = 10;
         if (state.demoMode) {
           state.customStickers = state.customStickers.filter((x) => Number(x.id) !== sid);
         } else {
           try {
-            await api(`/api/servers/${srvId}/stickers/${sid}`, { method: "DELETE" });
+            const res = await api(`/api/servers/${srvId}/stickers/${sid}`, { method: "DELETE" });
+            undoToken = res.undo_token || "";
+            undoSecs = Number(res.undo_seconds) || 10;
             state.customStickers = state.customStickers.filter((x) => Number(x.id) !== sid);
           } catch (err) { showToast(err.message, "danger"); return; }
         }
         renderServerMediaTab(getServerById(srvId));
         renderStickerPicker();
-        showToast("Custom sticker removed", "info");
+        const stickerName = removed?.name || "Sticker";
+        showToast("", "warning", {
+          title: "Deleting Sticker File",
+          countdownSeconds: undoSecs,
+          actionLabel: "Undo",
+          formatMessage: (secs) => `"${stickerName}" will be permanently deleted from this device in ${secs}s.`,
+          onAction: async () => {
+            if (state.demoMode) {
+              if (removed && !state.customStickers.some((x) => Number(x.id) === sid)) state.customStickers.unshift(removed);
+            } else {
+              try {
+                const res = await api("/api/files/undo-delete", { method: "POST", body: { undo_token: undoToken } });
+                if (res.sticker && !state.customStickers.some((x) => Number(x.id) === Number(res.sticker.id))) {
+                  state.customStickers.unshift(res.sticker);
+                }
+              } catch (err) { showToast(err.message || "Undo window expired", "danger"); return; }
+            }
+            renderServerMediaTab(getServerById(srvId));
+            renderStickerPicker();
+            showToast(`"${stickerName}" restored.`, "success", { title: "File Restored" });
+          },
+        });
         return;
       }
 
@@ -7821,17 +8695,43 @@
       const delSoundBtn = e.target.closest("[data-del-srv-sound]");
       if (delSoundBtn) {
         const cid = Number(delSoundBtn.dataset.delSrvSound);
+        const removed = state.soundboardClips.find((x) => Number(x.id) === cid);
+        let undoToken = "";
+        let undoSecs = 10;
         if (state.demoMode) {
           state.soundboardClips = state.soundboardClips.filter((x) => Number(x.id) !== cid);
         } else {
           try {
-            await api(`/api/servers/${srvId}/soundboard/${cid}`, { method: "DELETE" });
+            const res = await api(`/api/servers/${srvId}/soundboard/${cid}`, { method: "DELETE" });
+            undoToken = res.undo_token || "";
+            undoSecs = Number(res.undo_seconds) || 10;
             state.soundboardClips = state.soundboardClips.filter((x) => Number(x.id) !== cid);
           } catch (err) { showToast(err.message, "danger"); return; }
         }
         renderServerMediaTab(getServerById(srvId));
         renderSoundboardPicker();
-        showToast("Soundboard clip removed", "info");
+        const clipName = removed?.name || "Soundboard clip";
+        showToast("", "warning", {
+          title: "Deleting Audio File",
+          countdownSeconds: undoSecs,
+          actionLabel: "Undo",
+          formatMessage: (secs) => `"${clipName}" will be permanently deleted from this device in ${secs}s.`,
+          onAction: async () => {
+            if (state.demoMode) {
+              if (removed && !state.soundboardClips.some((x) => Number(x.id) === cid)) state.soundboardClips.unshift(removed);
+            } else {
+              try {
+                const res = await api("/api/files/undo-delete", { method: "POST", body: { undo_token: undoToken } });
+                if (res.clip && !state.soundboardClips.some((x) => Number(x.id) === Number(res.clip.id))) {
+                  state.soundboardClips.unshift(res.clip);
+                }
+              } catch (err) { showToast(err.message || "Undo window expired", "danger"); return; }
+            }
+            renderServerMediaTab(getServerById(srvId));
+            renderSoundboardPicker();
+            showToast(`"${clipName}" restored.`, "success", { title: "File Restored" });
+          },
+        });
       }
     });
 
@@ -8458,11 +9358,11 @@
     });
 
     const previewNotification = () => {
-      const modeText = state.preferences.theme === "amoled" ? "AMOLED Black" : (state.preferences.theme === "light" ? "Material Light" : "Material Dark");
+      const modeText = state.preferences.theme === "amoled" ? "AMOLED" : (state.preferences.theme === "light" ? "Light" : "Dark");
       showToast(
-        `Android Material You alert synced with ${modeText} (${state.preferences.seed_color}). Swipe up or sideways to dismiss.`,
+        `${modeText} · ${state.preferences.seed_color}. Swipe to dismiss.`,
         "info",
-        { title: "New Message · NetPyS", app: "NetPyS", time: "now", duration: 4800 }
+        { title: "New Message", app: "NetPyS", time: "now", duration: 4800 }
       );
     };
 
@@ -8474,7 +9374,7 @@
       if (state.user) {
         openSettings("appearance");
       } else {
-        showToast("Sign in or launch UI Demo to open full Appearance Settings", "info", { title: "Universal Colors" });
+        showToast("Sign in or open Demo Mode for all settings.", "info", { title: "Theme" });
       }
     });
 
@@ -8483,14 +9383,14 @@
       state.preferences.color_style = "tonal";
       applyTheme("dark", true, DEFAULT_M3_SEED);
       syncPreferencesToServer();
-      showToast("Reset to Pixel Sage Material You theme", "success", { title: "Material You" });
+      showToast("Theme reset to default.", "success", { title: "Theme" });
     });
 
     document.querySelectorAll("[data-density-choice]").forEach((btn) => {
       btn.addEventListener("click", () => {
         applyDensity(btn.dataset.densityChoice);
         syncPreferencesToServer();
-        showToast(`Switched to ${btn.dataset.densityChoice === "compact" ? "Compact" : "Cozy"} mode`, "info");
+        showToast(`${btn.dataset.densityChoice === "compact" ? "Compact" : "Cozy"} mode`, "info");
       });
     });
 
@@ -8504,14 +9404,14 @@
     $("appearance-animate-gifs").addEventListener("change", (e) => {
       applyAnimateGifs(e.target.checked);
       syncPreferencesToServer();
-      showToast(e.target.checked ? "GIF avatars will always animate" : "GIF avatars will animate on hover", "info");
+      showToast(e.target.checked ? "GIFs set to auto-play" : "GIFs play on hover", "info");
     });
 
     $("appearance-ui-sounds").addEventListener("change", (e) => {
       applySoundEnabled(e.target.checked, true);
       syncPreferencesToServer();
       if (e.target.checked) playChime("unmute", true);
-      showToast(e.target.checked ? "Synthesized UI sounds enabled" : "Synthesized UI sounds muted", "info");
+      showToast(e.target.checked ? "Sounds enabled" : "Sounds muted", "info");
     });
 
     document.querySelectorAll("[data-test-sound]").forEach((btn) => {
@@ -8648,6 +9548,57 @@
     });
 
     $("gif-vault-grid").addEventListener("click", async (e) => {
+      const delBtn = e.target.closest("[data-delete-gif]");
+      if (delBtn) {
+        e.stopPropagation();
+        const gid = Number(delBtn.dataset.deleteGif);
+        const removedIdx = state.gifVault.findIndex((x) => Number(x.id) === gid);
+        const removed = removedIdx >= 0 ? state.gifVault[removedIdx] : null;
+        if (!removed) return;
+        let undoToken = "";
+        let undoSecs = 10;
+        if (state.demoMode) {
+          state.gifVault = state.gifVault.filter((x) => Number(x.id) !== gid);
+        } else {
+          try {
+            const res = await api(`/api/gifs/${gid}`, { method: "DELETE" });
+            undoToken = res.undo_token || "";
+            undoSecs = Number(res.undo_seconds) || 10;
+            state.gifVault = state.gifVault.filter((x) => Number(x.id) !== gid);
+          } catch (err) {
+            showToast(err.message || "Could not delete GIF", "danger");
+            return;
+          }
+        }
+        renderGifVaultGrid();
+        const gTitle = removed.title || "GIF";
+        showToast("", "warning", {
+          title: "Deleting GIF File",
+          countdownSeconds: undoSecs,
+          actionLabel: "Undo",
+          formatMessage: (secs) => `"${gTitle}" will be permanently deleted from this device in ${secs}s.`,
+          onAction: async () => {
+            if (state.demoMode) {
+              if (!state.gifVault.some((x) => Number(x.id) === gid)) {
+                state.gifVault.splice(Math.min(removedIdx, state.gifVault.length), 0, removed);
+              }
+            } else {
+              try {
+                const res = await api("/api/files/undo-delete", { method: "POST", body: { undo_token: undoToken } });
+                if (res.gif && !state.gifVault.some((x) => Number(x.id) === Number(res.gif.id))) {
+                  state.gifVault.unshift(res.gif);
+                }
+              } catch (err) {
+                showToast(err.message || "Undo window expired", "danger");
+                return;
+              }
+            }
+            renderGifVaultGrid();
+            showToast(`"${gTitle}" restored.`, "success", { title: "File Restored" });
+          },
+        });
+        return;
+      }
       const starBtn = e.target.closest("[data-toggle-gif-fav]");
       if (starBtn) {
         e.stopPropagation();
@@ -8688,21 +9639,116 @@
       if (state.lightbox.src) await toggleGifFavoriteByUrl(state.lightbox.src);
     });
 
+    // Channel Deletion Confirmation
+    const confirmDelChBtn = $("btn-confirm-delete-channel");
+    if (confirmDelChBtn) {
+      confirmDelChBtn.addEventListener("click", async () => {
+        const cid = Number(state.pendingDeleteChannelId);
+        if (!cid) {
+          closeModal("deleteChannelModal");
+          return;
+        }
+        const ch = state.channels.find((c) => Number(c.id) === cid);
+        if (isLastTextChannel(ch)) {
+          state.pendingDeleteChannelId = null;
+          closeModal("deleteChannelModal");
+          showToast("Cannot delete the last text channel in a server", "warning");
+          return;
+        }
+        const chName = ch ? ch.name : "channel";
+        const srvId = ch ? Number(ch.server_id) : Number(state.activeServerId);
+
+        confirmDelChBtn.disabled = true;
+        confirmDelChBtn.textContent = "Deleting...";
+        try {
+          if (state.demoMode) {
+            state.channels = state.channels.filter((c) => Number(c.id) !== cid);
+            if (demoStore?.messagesByChannel) delete demoStore.messagesByChannel[cid];
+            if (Number(state.activeChannelId) === cid) {
+              const fallback = state.channels.find((c) => Number(c.server_id) === srvId && c.type !== "voice");
+              if (fallback) selectChannel(fallback.id);
+              else selectHome("friends");
+            }
+            renderSidebar();
+            showToast(`Deleted #${chName}`, "info");
+          } else {
+            await api(`/api/channels/${cid}`, { method: "DELETE" });
+            state.channels = state.channels.filter((c) => Number(c.id) !== cid);
+            if (Number(state.activeChannelId) === cid) {
+              const fallback = state.channels.find((c) => Number(c.server_id) === srvId && c.type !== "voice");
+              if (fallback) selectChannel(fallback.id);
+              else selectHome("friends");
+            }
+            renderSidebar();
+            showToast(`Deleted #${chName}`, "info");
+          }
+          state.pendingDeleteChannelId = null;
+          closeModal("deleteChannelModal");
+        } catch (err) {
+          showToast(err.message || "Failed to delete channel", "danger");
+        } finally {
+          confirmDelChBtn.disabled = false;
+          confirmDelChBtn.textContent = "Delete Channel";
+        }
+      });
+    }
+
     // Modal Closers
     document.querySelectorAll("[data-close-modal]").forEach((btn) => {
-      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+      btn.addEventListener("click", () => {
+        if (btn.dataset.closeModal === "deleteChannelModal") state.pendingDeleteChannelId = null;
+        closeModal(btn.dataset.closeModal);
+      });
     });
     document.querySelectorAll(".modal-backdrop").forEach((bd) => {
       bd.addEventListener("click", (e) => {
         if (e.target === bd) {
           if (bd.id === "callPermissionModal") closeCallPermissionModal(false);
-          else bd.classList.add("hidden");
+          else {
+            if (bd.id === "deleteChannelModal") state.pendingDeleteChannelId = null;
+            bd.classList.add("hidden");
+          }
         }
       });
     });
 
     // Periodic typing expiration cleanup
     setInterval(renderTypingIndicator, 1000);
+  }
+
+  function isLastTextChannel(ch) {
+    if (!ch || (ch.type || "text") !== "text" || !ch.server_id) return false;
+    const textChannels = state.channels.filter(
+      (c) => Number(c.server_id) === Number(ch.server_id) && (c.type || "text") === "text"
+    );
+    return textChannels.length <= 1;
+  }
+
+  function openDeleteChannelConfirm(cid) {
+    const ch = state.channels.find((c) => Number(c.id) === Number(cid));
+    if (!ch) return;
+    if (isLastTextChannel(ch)) {
+      showToast("Cannot delete the last text channel in a server", "warning");
+      return;
+    }
+    const srv = getServerById(ch.server_id);
+    state.pendingDeleteChannelId = Number(ch.id);
+
+    const nameEl = $("delete-channel-name");
+    const srvEl = $("delete-channel-server");
+    const iconEl = $("delete-channel-type-icon");
+    if (nameEl) nameEl.textContent = ch.name || "channel";
+    if (srvEl) srvEl.textContent = srv ? `in ${srv.name}` : "Server Channel";
+    if (iconEl) {
+      const href = ch.type === "voice" ? "#icon-speaker" : (ch.type === "announcement" ? "#icon-megaphone" : "#icon-hash");
+      iconEl.innerHTML = `<use href="${href}"/>`;
+    }
+    const btn = $("btn-confirm-delete-channel");
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Delete Channel";
+    }
+    openModal("deleteChannelModal");
   }
 
   async function toggleReaction(msgId, emoji) {

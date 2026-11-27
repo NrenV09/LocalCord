@@ -60,6 +60,7 @@ ATTACH_DIR = os.path.join(MAIN_DIR, ".channel_attachments")
 UPLOADS_DIR = os.path.join(MAIN_DIR, ".uploads")
 CERT_PATH = os.path.join(MAIN_DIR, ".localcord_cert.pem")
 TLS_KEY_PATH = os.path.join(MAIN_DIR, ".localcord_key.pem")
+VIRAL_MEMES_PACK_PATH = os.path.join(MAIN_DIR, ".viral_memes_2026.json")
 
 UPLOAD_SUBDIRS = {
     "avatars": os.path.join(UPLOADS_DIR, ".avatars"),
@@ -72,7 +73,7 @@ UPLOAD_SUBDIRS = {
 }
 
 VALID_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
-VALID_GIF_EXTS = {".gif", ".webp"}
+VALID_GIF_EXTS = {".gif", ".webp", ".png", ".jpg", ".jpeg"}
 VALID_AUDIO_EXTS = {".mp3", ".wav", ".ogg", ".m4a"}
 VALID_DECORATIONS = {"", "neon_pulse", "glitch_ring", "sakura_sparkle", "cyber_grid", "gold_halo", "flame", "aurora", "pixel_crown"}
 VALID_PROFILE_EFFECTS = {"", "sparkles", "scanlines", "rain", "embers", "aurora_glow", "petals"}
@@ -168,6 +169,7 @@ DB_WRITE_LOCK = threading.Lock()
 SSE_CLIENTS = {}  # user_id -> set[queue.Queue]
 SSE_LOCK = threading.Lock()
 USER_LAST_SEEN = {}  # user_id -> float timestamp of latest live heartbeat/activity
+USER_LAST_SEEN_DB_SAVED = {}  # user_id -> float timestamp last persisted to SQLite
 USER_OFFLINE_TIMERS = {}  # user_id -> threading.Timer
 USER_BROADCAST_STATUS = {}  # user_id -> last broadcasted effective status
 PRESENCE_PING_TTL = 25.0
@@ -176,6 +178,11 @@ PRESENCE_PING_TTL = 25.0
 # channel_id (int) -> { user_id (int): { id, display_name, username, avatar_color, muted, video } }
 RTC_ROOMS = {}
 RTC_LOCK = threading.Lock()
+
+# 10-second deferred file deletion registry (prevents premature disk unlink & supports Undo)
+FILE_DELETE_UNDO_SECONDS = 10
+PENDING_DELETIONS = {}
+PENDING_DELETE_LOCK = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
@@ -343,43 +350,89 @@ def _get_user_preferred_status_db(user_id: int) -> str:
         conn.close()
 
 
+def _persist_user_last_seen(user_id: int, ts: float, force: bool = False):
+    uid = int(user_id)
+    now_val = float(ts or time.time())
+    if not force:
+        with SSE_LOCK:
+            last_saved = USER_LAST_SEEN_DB_SAVED.get(uid, 0.0)
+            if (now_val - last_saved) < 30.0:
+                return
+            USER_LAST_SEEN_DB_SAVED[uid] = now_val
+    else:
+        with SSE_LOCK:
+            USER_LAST_SEEN_DB_SAVED[uid] = now_val
+    try:
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                conn.execute("UPDATE users SET last_seen = ? WHERE id = ?", (now_val, uid))
+                conn.commit()
+            finally:
+                conn.close()
+    except Exception:
+        pass
+
+
+def get_user_last_seen(user_id, db_val=0.0) -> float:
+    if user_id is None:
+        return float(db_val or 0.0)
+    try:
+        uid = int(user_id)
+    except (TypeError, ValueError):
+        return float(db_val or 0.0)
+    with SSE_LOCK:
+        live_ts = USER_LAST_SEEN.get(uid, 0.0)
+    try:
+        stored = float(db_val or 0.0)
+    except (TypeError, ValueError):
+        stored = 0.0
+    return max(live_ts, stored)
+
+
 def touch_user_presence(user_id: int, preferred_status: str = None, broadcast_if_changed: bool = True) -> str:
     uid = int(user_id)
     if preferred_status is None:
         preferred_status = _get_user_preferred_status_db(uid)
     pref = preferred_status if preferred_status in ("online", "idle", "dnd", "offline") else "online"
     eff = "offline" if pref == "offline" else pref
+    now_ts = time.time()
     should_broadcast = False
     with SSE_LOCK:
         timer = USER_OFFLINE_TIMERS.pop(uid, None)
         if timer:
             timer.cancel()
-        USER_LAST_SEEN[uid] = time.time()
+        USER_LAST_SEEN[uid] = now_ts
         prev = USER_BROADCAST_STATUS.get(uid)
         if prev != eff:
             USER_BROADCAST_STATUS[uid] = eff
             if broadcast_if_changed:
                 should_broadcast = True
+    _persist_user_last_seen(uid, now_ts, force=should_broadcast)
     if should_broadcast:
-        broadcast_event("presence_update", {"user_id": uid, "status": eff})
+        broadcast_event("presence_update", {"user_id": uid, "status": eff, "last_seen": now_ts})
     return eff
 
 
 def _finalize_user_offline(user_id: int):
     uid = int(user_id)
     should_broadcast = False
+    offline_ts = time.time()
     with SSE_LOCK:
         USER_OFFLINE_TIMERS.pop(uid, None)
         if SSE_CLIENTS.get(uid):
             # User reconnected during grace window; stay online
             return
-        USER_LAST_SEEN.pop(uid, None)
+        last_live = USER_LAST_SEEN.pop(uid, None)
+        if last_live:
+            offline_ts = max(float(last_live), offline_ts - 3.0)
         prev = USER_BROADCAST_STATUS.get(uid)
         if prev != "offline":
             USER_BROADCAST_STATUS[uid] = "offline"
             should_broadcast = True
+    _persist_user_last_seen(uid, offline_ts, force=True)
     if should_broadcast:
-        broadcast_event("presence_update", {"user_id": uid, "status": "offline"})
+        broadcast_event("presence_update", {"user_id": uid, "status": "offline", "last_seen": offline_ts})
 
 
 def schedule_user_offline(user_id: int, delay: float = 3.0):
@@ -399,6 +452,7 @@ def schedule_user_offline(user_id: int, delay: float = 3.0):
 def force_user_offline(user_id: int, close_sse: bool = False):
     uid = int(user_id)
     should_broadcast = False
+    offline_ts = time.time()
     with SSE_LOCK:
         old = USER_OFFLINE_TIMERS.pop(uid, None)
         if old:
@@ -416,10 +470,11 @@ def force_user_offline(user_id: int, close_sse: bool = False):
             if prev != "offline":
                 USER_BROADCAST_STATUS[uid] = "offline"
                 should_broadcast = True
+    _persist_user_last_seen(uid, offline_ts, force=True)
     if close_sse:
         cleanup_user_rtc_rooms(uid)
     if should_broadcast:
-        broadcast_event("presence_update", {"user_id": uid, "status": "offline"})
+        broadcast_event("presence_update", {"user_id": uid, "status": "offline", "last_seen": offline_ts})
 
 
 def _presence_reaper_loop():
@@ -438,9 +493,10 @@ def _presence_reaper_loop():
                         timer.cancel()
                     if USER_BROADCAST_STATUS.get(uid) != "offline":
                         USER_BROADCAST_STATUS[uid] = "offline"
-                        expired.append(uid)
-        for uid in expired:
-            broadcast_event("presence_update", {"user_id": uid, "status": "offline"})
+                        expired.append((uid, last_seen))
+        for uid, seen_ts in expired:
+            _persist_user_last_seen(uid, seen_ts, force=True)
+            broadcast_event("presence_update", {"user_id": uid, "status": "offline", "last_seen": seen_ts})
 
 
 _PRESENCE_REAPER_THREAD = threading.Thread(target=_presence_reaper_loop, daemon=True)
@@ -545,6 +601,65 @@ def _safe_remove_upload_url(url_path: str):
             pass
 
 
+def _safe_remove_attachment_file(stored_name: str):
+    """Permanently removes an encrypted channel attachment file strictly inside ATTACH_DIR."""
+    if not stored_name:
+        return
+    attach_root = os.path.realpath(ATTACH_DIR)
+    target = os.path.realpath(os.path.join(ATTACH_DIR, os.path.basename(stored_name)))
+    if target.startswith(attach_root + os.sep) and os.path.isfile(target):
+        try:
+            os.remove(target)
+        except OSError:
+            pass
+
+
+def _finalize_pending_deletion(undo_token: str):
+    """Executed 10 seconds after deletion request if Undo was not triggered."""
+    with PENDING_DELETE_LOCK:
+        entry = PENDING_DELETIONS.pop(undo_token, None)
+    if not entry:
+        return
+
+    kind = entry.get("kind")
+    if kind == "file":
+        file_id = entry["file_id"]
+        filepath = entry.get("filepath") or ""
+        channel_id = entry.get("channel_id")
+        targets = entry.get("targets")
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                c = conn.cursor()
+                c.execute("SELECT filepath FROM files WHERE id = ? AND deleted_at IS NOT NULL", (file_id,))
+                row = c.fetchone()
+                if not row:
+                    return
+                filepath = row["filepath"] or filepath
+                c.execute("DELETE FROM files WHERE id = ? AND deleted_at IS NOT NULL", (file_id,))
+                conn.commit()
+            finally:
+                conn.close()
+        _safe_remove_attachment_file(filepath)
+        broadcast_event("file_purged", {"file_id": file_id, "channel_id": channel_id}, targets)
+    elif kind in ("emoji", "sticker", "gif", "soundboard"):
+        _safe_remove_upload_url(entry.get("upload_url") or "")
+
+
+def _schedule_pending_deletion(entry: dict) -> str:
+    """Stores a pending deletion and starts a 10-second daemon timer before disk removal."""
+    undo_token = secrets.token_urlsafe(18)
+    timer = threading.Timer(FILE_DELETE_UNDO_SECONDS, _finalize_pending_deletion, args=(undo_token,))
+    timer.daemon = True
+    entry["undo_token"] = undo_token
+    entry["expires_at"] = time.time() + FILE_DELETE_UNDO_SECONDS
+    entry["timer"] = timer
+    with PENDING_DELETE_LOCK:
+        PENDING_DELETIONS[undo_token] = entry
+    timer.start()
+    return undo_token
+
+
 # ---------------------------------------------------------------------------
 # SQLite Database Initialization (WAL Mode + Schema Migration)
 # ---------------------------------------------------------------------------
@@ -597,9 +712,11 @@ def init_db():
         _ensure_column(c, "users", "profile_effect", "TEXT DEFAULT ''")
         _ensure_column(c, "users", "badges", "TEXT DEFAULT '[\"early_supporter\"]'")
         _ensure_column(c, "users", "preferences", "TEXT DEFAULT '{}'")
+        _ensure_column(c, "users", "last_seen", "REAL DEFAULT 0")
         c.execute("UPDATE users SET display_name = username WHERE display_name = '' OR display_name IS NULL")
         c.execute("UPDATE users SET badges = '[\"early_supporter\"]' WHERE badges IS NULL OR badges = ''")
         c.execute("UPDATE users SET preferences = '{}' WHERE preferences IS NULL OR preferences = ''")
+        c.execute("UPDATE users SET last_seen = created_at WHERE last_seen IS NULL OR last_seen = 0")
 
         c.execute("""
         CREATE TABLE IF NOT EXISTS sessions (
@@ -727,6 +844,15 @@ def init_db():
             FOREIGN KEY(uploader_id) REFERENCES users(id) ON DELETE CASCADE,
             FOREIGN KEY(channel_id) REFERENCES channels(id) ON DELETE CASCADE
         )""")
+        _ensure_column(c, "files", "deleted_at", "REAL DEFAULT NULL")
+
+        # Purge any soft-deleted files left pending before a prior server shutdown
+        c.execute("SELECT id, filepath FROM files WHERE deleted_at IS NOT NULL")
+        stale_deleted_files = c.fetchall()
+        if stale_deleted_files:
+            for sf in stale_deleted_files:
+                _safe_remove_attachment_file(sf["filepath"])
+            c.execute("DELETE FROM files WHERE deleted_at IS NOT NULL")
 
         c.execute("""
         CREATE TABLE IF NOT EXISTS messages (
@@ -775,10 +901,12 @@ def init_db():
             user_id INTEGER NOT NULL,
             channel_id INTEGER NOT NULL,
             last_read_msg_id INTEGER DEFAULT 0,
+            read_at REAL DEFAULT 0,
             PRIMARY KEY (user_id, channel_id),
             FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
             FOREIGN KEY(channel_id) REFERENCES channels(id) ON DELETE CASCADE
         )""")
+        _ensure_column(c, "read_state", "read_at", "REAL DEFAULT 0")
 
         # Phase 1 Cosmetic, Profile, Media & Branding Tables
         c.execute("""
@@ -928,7 +1056,94 @@ def init_db():
                 """, (general_id, sys_id, enc_content, time.time()))
 
             conn.commit()
+
+        # Prepackage the default 2026 Viral Memes & Reaction GIFs pack into the offline LAN GIF Vault
+        _seed_default_viral_gifs(c)
+        conn.commit()
         conn.close()
+
+
+def _seed_default_viral_gifs(cursor):
+    """Materializes the prepackaged 2026 Viral Memes & Reaction GIFs pack (real photographic assets) into Main/.uploads/.gifs/ and gif_vault once."""
+    if not os.path.isfile(VIRAL_MEMES_PACK_PATH):
+        return
+    gifs_dir = UPLOAD_SUBDIRS["gifs"]
+    gifs_real = os.path.realpath(gifs_dir)
+    assets_root = os.path.realpath(os.path.join(BASE_DIR, "src", "assets", "images"))
+    marker_path = os.path.join(gifs_dir, ".pack_2026_v2_real_seeded")
+
+    cursor.execute("SELECT COUNT(*) FROM gif_vault")
+    existing_count = cursor.fetchone()[0]
+    if os.path.isfile(marker_path) and existing_count > 0:
+        return
+
+    try:
+        with open(VIRAL_MEMES_PACK_PATH, "r", encoding="utf-8") as f:
+            pack = json.load(f)
+    except Exception:
+        return
+    if not isinstance(pack, list):
+        return
+
+    # Upgrade cleanly from legacy v1 fabricated SVG pack rows if present
+    cursor.execute("SELECT id, filepath FROM gif_vault WHERE filepath LIKE 'viral_2026_%.svg'")
+    legacy_rows = cursor.fetchall()
+    for row in legacy_rows:
+        old_fp = os.path.basename(str(row["filepath"] or ""))
+        if old_fp:
+            old_path = os.path.realpath(os.path.join(gifs_dir, old_fp))
+            if old_path.startswith(gifs_real + os.sep) and os.path.isfile(old_path):
+                try:
+                    os.remove(old_path)
+                except OSError:
+                    pass
+        cursor.execute("DELETE FROM gif_vault WHERE id = ?", (row["id"],))
+
+    cursor.execute("SELECT filepath FROM gif_vault")
+    existing_files = {r["filepath"] for r in cursor.fetchall()}
+
+    base_ts = time.time()
+    seeded_any = False
+    for idx, item in enumerate(pack):
+        fname = os.path.basename(str(item.get("filepath") or "")).strip()
+        src_rel = str(item.get("src_asset") or "").strip().lstrip("/")
+        if not fname or not src_rel:
+            continue
+        ext = os.path.splitext(fname)[1].lower()
+        if ext not in VALID_GIF_EXTS:
+            continue
+        src_path = os.path.realpath(os.path.join(BASE_DIR, src_rel))
+        if not src_path.startswith(assets_root + os.sep) or not os.path.isfile(src_path):
+            continue
+        dest = os.path.realpath(os.path.join(gifs_dir, fname))
+        if not dest.startswith(gifs_real + os.sep):
+            continue
+        if not os.path.isfile(dest):
+            try:
+                shutil.copy2(src_path, dest)
+            except OSError:
+                continue
+        if fname in existing_files:
+            seeded_any = True
+            continue
+        title = str(item.get("title") or "2026 Viral Meme").strip()[:64]
+        raw_tags = item.get("tags") or []
+        if isinstance(raw_tags, list):
+            tags_str = ", ".join(str(t).strip() for t in raw_tags if str(t).strip())[:200]
+        else:
+            tags_str = str(raw_tags).strip()[:200]
+        cursor.execute("""
+            INSERT INTO gif_vault (title, tags, filepath, uploader_id, created_at)
+            VALUES (?, ?, ?, NULL, ?)
+        """, (title, tags_str, fname, base_ts - (len(pack) - idx)))
+        seeded_any = True
+
+    if seeded_any:
+        try:
+            with open(marker_path, "w", encoding="utf-8") as mf:
+                mf.write("2\n")
+        except OSError:
+            pass
 
 
 init_db()
@@ -947,6 +1162,7 @@ def public_user_dict(row) -> dict:
     d["preferred_status"] = pref_status
     if d.get("id") is not None:
         d["status"] = effective_user_status(d["id"], pref_status)
+        d["last_seen"] = get_user_last_seen(d["id"], d.get("last_seen", d.get("created_at", 0)))
     # Parse JSON cosmetic fields cleanly for frontend consumption
     raw_badges = d.get("badges")
     if isinstance(raw_badges, str):
@@ -974,6 +1190,40 @@ def public_user_dict(row) -> dict:
         if d.get(k) is None:
             d[k] = ""
     return d
+
+
+def get_channel_reads(conn, channel_id: int) -> list:
+    c = conn.cursor()
+    c.execute("""
+        SELECT rs.user_id, rs.last_read_msg_id, rs.read_at,
+               u.display_name, u.username, u.avatar_color, u.avatar_url,
+               u.avatar_decoration, u.status, u.last_seen,
+               sm.nickname as server_nickname, sm.server_avatar_url
+        FROM read_state rs
+        JOIN users u ON u.id = rs.user_id
+        LEFT JOIN channels ch ON ch.id = rs.channel_id
+        LEFT JOIN server_members sm ON sm.server_id = ch.server_id AND sm.user_id = rs.user_id
+        WHERE rs.channel_id = ? AND rs.last_read_msg_id > 0
+        ORDER BY rs.read_at DESC
+    """, (channel_id,))
+    reads = []
+    for r in c.fetchall():
+        d = dict(r)
+        reads.append({
+            "user_id": d["user_id"],
+            "last_read_msg_id": int(d["last_read_msg_id"] or 0),
+            "read_at": float(d["read_at"] or 0),
+            "display_name": d.get("display_name") or d.get("username") or "User",
+            "username": d.get("username") or "",
+            "avatar_color": d.get("avatar_color") or "#5865F2",
+            "avatar_url": d.get("avatar_url") or "",
+            "avatar_decoration": d.get("avatar_decoration") or "",
+            "server_nickname": d.get("server_nickname") or "",
+            "server_avatar_url": d.get("server_avatar_url") or "",
+            "status": effective_user_status(d["user_id"], d.get("status")),
+            "last_seen": get_user_last_seen(d["user_id"], d.get("last_seen")),
+        })
+    return reads
 
 
 def get_server_role_styles_map(conn, server_id: int) -> dict:
@@ -1261,7 +1511,7 @@ def hydrate_messages(conn, rows, channel_id: int):
 
     if file_ids:
         ph = ",".join("?" * len(file_ids))
-        c.execute(f"SELECT id, filename, filesize, filetype, uploader_id, created_at FROM files WHERE id IN ({ph})", list(file_ids))
+        c.execute(f"SELECT id, filename, filesize, filetype, uploader_id, created_at FROM files WHERE id IN ({ph}) AND deleted_at IS NULL", list(file_ids))
         for f in c.fetchall():
             attachments[f["id"]] = {
                 "id": f["id"],
@@ -1556,7 +1806,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     SELECT u.id, u.display_name, u.username, u.discriminator, u.avatar_color, u.banner_color,
                            u.avatar_url, u.banner_url, u.banner_gradient, u.avatar_decoration, u.pronouns,
                            u.custom_status_emoji, u.profile_theme_primary, u.profile_theme_accent,
-                           u.profile_effect, u.badges, u.status, u.custom_status, u.bio, u.created_at,
+                           u.profile_effect, u.badges, u.status, u.custom_status, u.bio, u.created_at, u.last_seen,
                            sm.role, sm.can_call, sm.nickname, sm.server_avatar_url, sm.joined_at
                     FROM server_members sm
                     JOIN users u ON sm.user_id = u.id
@@ -1681,7 +1931,8 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     LIMIT 150
                 """, (channel_id,))
                 msgs = hydrate_messages(conn, c.fetchall(), channel_id)
-                return self.send_json({"messages": msgs})
+                reads = get_channel_reads(conn, channel_id)
+                return self.send_json({"messages": msgs, "reads": reads})
             finally:
                 conn.close()
 
@@ -1701,7 +1952,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                            u.display_name, u.username
                     FROM files f
                     JOIN users u ON f.uploader_id = u.id
-                    WHERE f.channel_id = ?
+                    WHERE f.channel_id = ? AND f.deleted_at IS NULL
                     ORDER BY f.created_at DESC
                 """, (channel_id,))
                 items = []
@@ -1874,7 +2125,8 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                        u.banner_color as peer_banner_color, u.banner_url as peer_banner_url,
                        u.banner_gradient as peer_banner_gradient, u.pronouns as peer_pronouns,
                        u.custom_status_emoji as peer_custom_status_emoji,
-                       u.status as peer_status, u.custom_status as peer_custom_status, u.bio as peer_bio
+                       u.status as peer_status, u.custom_status as peer_custom_status, u.bio as peer_bio,
+                       u.last_seen as peer_last_seen, u.created_at as peer_created_at
                 FROM channels ch
                 JOIN dm_participants dp1 ON dp1.channel_id = ch.id AND dp1.user_id = ?
                 JOIN dm_participants dp2 ON dp2.channel_id = ch.id AND dp2.user_id != ?
@@ -1888,6 +2140,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 if not d.get("peer_display_name"):
                     d["peer_display_name"] = d["peer_username"]
                 d["peer_status"] = effective_user_status(d["peer_id"], d.get("peer_status"))
+                d["peer_last_seen"] = get_user_last_seen(d["peer_id"], d.get("peer_last_seen") or d.get("peer_created_at"))
                 dms.append(d)
 
             c.execute("""
@@ -1944,7 +2197,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         conn = get_db()
         try:
             c = conn.cursor()
-            c.execute("SELECT * FROM files WHERE id = ?", (file_id,))
+            c.execute("SELECT * FROM files WHERE id = ? AND deleted_at IS NULL", (file_id,))
             frow = c.fetchone()
             if not frow:
                 return self.send_text_error(404, "File not found")
@@ -2133,19 +2386,74 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 ch_id = int(parts[3])
             except (IndexError, ValueError):
                 return self.send_text_error(400, "Invalid channel ID")
-            last_id = int(data.get("last_message_id") or 0)
+            try:
+                last_id = int(data.get("last_message_id") or 0)
+            except (TypeError, ValueError):
+                last_id = 0
+            if last_id <= 0:
+                return self.send_json({"success": True})
+            now_ts = time.time()
+            read_payload = None
+            targets = []
             with DB_WRITE_LOCK:
                 conn = get_db()
                 try:
-                    conn.execute("""
-                        INSERT INTO read_state (user_id, channel_id, last_read_msg_id)
-                        VALUES (?, ?, ?)
-                        ON CONFLICT(user_id, channel_id) DO UPDATE SET last_read_msg_id = MAX(last_read_msg_id, excluded.last_read_msg_id)
-                    """, (user["id"], ch_id, last_id))
+                    ch_row, members = get_channel_participants(conn, ch_id)
+                    if not ch_row or user["id"] not in members:
+                        return self.send_text_error(403, "Forbidden")
+                    c = conn.cursor()
+                    c.execute(
+                        "SELECT last_read_msg_id, read_at FROM read_state WHERE user_id = ? AND channel_id = ?",
+                        (user["id"], ch_id),
+                    )
+                    prev = c.fetchone()
+                    prev_id = int(prev["last_read_msg_id"] or 0) if prev else 0
+                    prev_at = float(prev["read_at"] or 0) if prev else 0.0
+                    new_id = max(prev_id, last_id)
+                    new_at = now_ts if (new_id > prev_id or prev_at <= 0) else prev_at
+                    c.execute("""
+                        INSERT INTO read_state (user_id, channel_id, last_read_msg_id, read_at)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(user_id, channel_id) DO UPDATE SET
+                            last_read_msg_id = MAX(last_read_msg_id, excluded.last_read_msg_id),
+                            read_at = CASE
+                                WHEN excluded.last_read_msg_id > read_state.last_read_msg_id OR read_state.read_at IS NULL OR read_state.read_at = 0
+                                THEN excluded.read_at
+                                ELSE read_state.read_at
+                            END
+                    """, (user["id"], ch_id, new_id, new_at))
                     conn.commit()
+                    if new_id > prev_id or prev_at <= 0:
+                        srv_nick = ""
+                        srv_avatar = ""
+                        if ch_row.get("server_id"):
+                            c.execute(
+                                "SELECT nickname, server_avatar_url FROM server_members WHERE server_id = ? AND user_id = ?",
+                                (ch_row["server_id"], user["id"]),
+                            )
+                            smr = c.fetchone()
+                            if smr:
+                                srv_nick = smr["nickname"] or ""
+                                srv_avatar = smr["server_avatar_url"] or ""
+                        read_payload = {
+                            "channel_id": ch_id,
+                            "user_id": user["id"],
+                            "last_read_msg_id": new_id,
+                            "read_at": new_at,
+                            "display_name": user.get("display_name") or user["username"],
+                            "username": user["username"],
+                            "avatar_color": user.get("avatar_color") or "#5865F2",
+                            "avatar_url": user.get("avatar_url") or "",
+                            "avatar_decoration": user.get("avatar_decoration") or "",
+                            "server_nickname": srv_nick,
+                            "server_avatar_url": srv_avatar,
+                        }
+                        targets = members
                 finally:
                     conn.close()
-            return self.send_json({"success": True})
+            if read_payload and targets:
+                broadcast_event("channel_read", read_payload, targets)
+            return self.send_json({"success": True, "read": read_payload})
 
         if path.startswith("/api/messages/") and path.endswith("/reactions"):
             parts = path.split("/")
@@ -2162,6 +2470,17 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             except (IndexError, ValueError):
                 return self.send_text_error(400, "Invalid message ID")
             return self._handle_toggle_pin(user, msg_id)
+
+        if path == "/api/files/undo-delete":
+            return self._handle_undo_file_delete(user, data)
+
+        if path.startswith("/api/files/") and path.endswith("/undo"):
+            parts = path.split("/")
+            try:
+                file_id = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid file ID")
+            return self._handle_undo_file_delete(user, data, file_id=file_id)
 
         if path.startswith("/api/polls/") and path.endswith("/vote"):
             parts = path.split("/")
@@ -2258,6 +2577,14 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         if not user:
             return self.send_text_error(401, "Unauthorized")
 
+        if path.startswith("/api/files/"):
+            parts = path.split("/")
+            try:
+                file_id = int(parts[3])
+            except (IndexError, ValueError):
+                return self.send_text_error(400, "Invalid file ID")
+            return self._handle_delete_file(user, file_id)
+
         if path.startswith("/api/messages/"):
             parts = path.split("/")
             try:
@@ -2296,13 +2623,20 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 conn = get_db()
                 try:
                     c = conn.cursor()
-                    c.execute("SELECT server_id FROM channels WHERE id = ?", (ch_id,))
+                    c.execute("SELECT server_id, type FROM channels WHERE id = ?", (ch_id,))
                     row = c.fetchone()
                     if not row or not row["server_id"]:
                         return self.send_text_error(404, "Channel not found")
                     role = get_user_server_role(conn, row["server_id"], user["id"])
                     if role not in ("admin", "mod"):
                         return self.send_text_error(403, "Only Admins or Mods can delete channels")
+                    if (row["type"] or "text") == "text":
+                        c.execute(
+                            "SELECT COUNT(*) FROM channels WHERE server_id = ? AND COALESCE(type, 'text') = 'text'",
+                            (row["server_id"],),
+                        )
+                        if c.fetchone()[0] <= 1:
+                            return self.send_text_error(400, "Cannot delete the last text channel in a server")
                     c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (row["server_id"],))
                     targets = [r["user_id"] for r in c.fetchall()]
                     c.execute("DELETE FROM channels WHERE id = ?", (ch_id,))
@@ -2531,14 +2865,19 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         conn = get_db()
         try:
             c = conn.cursor()
-            c.execute("SELECT id, status FROM users")
+            c.execute("SELECT id, status, last_seen, created_at FROM users")
+            rows = c.fetchall()
             statuses = {
                 str(r["id"]): effective_user_status(r["id"], r["status"])
-                for r in c.fetchall()
+                for r in rows
+            }
+            last_seen_map = {
+                str(r["id"]): get_user_last_seen(r["id"], r["last_seen"] or r["created_at"])
+                for r in rows
             }
         finally:
             conn.close()
-        return self.send_json({"ok": True, "self_status": eff, "statuses": statuses})
+        return self.send_json({"ok": True, "self_status": eff, "statuses": statuses, "last_seen": last_seen_map})
 
     def _handle_presence_offline(self, user):
         uid = user["id"]
@@ -3067,6 +3406,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     "peer_avatar_color": peer["avatar_color"],
                     "peer_banner_color": peer["banner_color"],
                     "peer_status": effective_user_status(peer["id"], peer["status"]),
+                    "peer_last_seen": get_user_last_seen(peer["id"], peer["last_seen"] or peer["created_at"]),
                     "peer_custom_status": peer["custom_status"],
                     "peer_bio": peer["bio"],
                 }
@@ -3148,7 +3488,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     return self.send_text_error(403, "Forbidden")
                 c = conn.cursor()
                 if attachment_file_id:
-                    c.execute("SELECT channel_id FROM files WHERE id = ?", (int(attachment_file_id),))
+                    c.execute("SELECT channel_id FROM files WHERE id = ? AND deleted_at IS NULL", (int(attachment_file_id),))
                     frow = c.fetchone()
                     if not frow or frow["channel_id"] != channel_id:
                         return self.send_text_error(403, "Attachment does not belong to this conversation")
@@ -3935,6 +4275,245 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         broadcast_event("server_emojis_updated", {"server_id": srv_id, "action": "add", "emoji": emoji_obj}, targets)
         return self.send_json({"success": True, "emoji": emoji_obj})
 
+    def _handle_delete_file(self, user, file_id: int):
+        """Soft-deletes a channel/DM file and schedules permanent disk removal after 10 seconds."""
+        with DB_WRITE_LOCK:
+            conn = get_db()
+            try:
+                c = conn.cursor()
+                c.execute("SELECT * FROM files WHERE id = ? AND deleted_at IS NULL", (file_id,))
+                frow = c.fetchone()
+                if not frow:
+                    return self.send_text_error(404, "File not found")
+                ch_id = frow["channel_id"]
+                if not ch_id or not user_can_access_channel(conn, user["id"], ch_id):
+                    return self.send_text_error(403, "Forbidden")
+                c.execute("SELECT server_id FROM channels WHERE id = ?", (ch_id,))
+                crow = c.fetchone()
+                srv_id = crow["server_id"] if crow else None
+                if frow["uploader_id"] != user["id"]:
+                    role = get_user_server_role(conn, srv_id, user["id"]) if srv_id else None
+                    if role not in ("admin", "mod"):
+                        return self.send_text_error(403, "Only the uploader or a server admin/mod can delete this file")
+                _, targets = get_channel_participants(conn, ch_id)
+                c.execute("UPDATE files SET deleted_at = ? WHERE id = ?", (time.time() + FILE_DELETE_UNDO_SECONDS, file_id))
+                conn.commit()
+                file_snapshot = {
+                    "kind": "file",
+                    "file_id": file_id,
+                    "channel_id": ch_id,
+                    "server_id": srv_id,
+                    "uploader_id": frow["uploader_id"],
+                    "filepath": frow["filepath"],
+                    "filename": frow["filename"],
+                    "deleted_by": user["id"],
+                    "targets": targets,
+                }
+            finally:
+                conn.close()
+
+        undo_token = _schedule_pending_deletion(file_snapshot)
+        broadcast_event("file_deleted", {
+            "file_id": file_id,
+            "channel_id": file_snapshot["channel_id"],
+            "pending": True,
+            "undo_seconds": FILE_DELETE_UNDO_SECONDS,
+        }, file_snapshot["targets"])
+        return self.send_json({
+            "success": True,
+            "file_id": file_id,
+            "filename": file_snapshot["filename"],
+            "undo_token": undo_token,
+            "undo_seconds": FILE_DELETE_UNDO_SECONDS,
+        })
+
+    def _handle_undo_file_delete(self, user, data, file_id=None):
+        """Cancels a pending 10-second deletion before disk removal and restores DB visibility."""
+        raw_token = (data.get("undo_token") or "").strip()
+        entry = None
+        matched_key = None
+
+        with PENDING_DELETE_LOCK:
+            if raw_token and raw_token in PENDING_DELETIONS:
+                candidate = PENDING_DELETIONS[raw_token]
+                if file_id is None or (candidate.get("kind") == "file" and candidate.get("file_id") == file_id):
+                    matched_key = raw_token
+                    entry = candidate
+            elif file_id is not None:
+                for tok, candidate in PENDING_DELETIONS.items():
+                    if candidate.get("kind") == "file" and candidate.get("file_id") == file_id:
+                        matched_key = tok
+                        entry = candidate
+                        break
+
+            if not entry:
+                return self.send_text_error(410, "Undo window expired — file has already been permanently deleted")
+
+            # Authorize before removing from PENDING_DELETIONS
+            authorized = entry.get("deleted_by") == user["id"]
+            if not authorized:
+                conn_auth = get_db()
+                try:
+                    if entry.get("kind") == "file":
+                        ch_id = entry.get("channel_id")
+                        if ch_id and user_can_access_channel(conn_auth, user["id"], ch_id):
+                            if entry.get("uploader_id") == user["id"]:
+                                authorized = True
+                            elif entry.get("server_id") and get_user_server_role(conn_auth, entry["server_id"], user["id"]) in ("admin", "mod"):
+                                authorized = True
+                    else:
+                        srv_id = entry.get("server_id")
+                        if entry.get("uploader_id") == user["id"] and (not srv_id or get_user_server_role(conn_auth, srv_id, user["id"])):
+                            authorized = True
+                        elif srv_id and get_user_server_role(conn_auth, srv_id, user["id"]) in ("admin", "mod"):
+                            authorized = True
+                        elif entry.get("kind") == "gif":
+                            c_auth = conn_auth.cursor()
+                            c_auth.execute("SELECT 1 FROM servers WHERE owner_id = ? LIMIT 1", (user["id"],))
+                            if c_auth.fetchone():
+                                authorized = True
+                finally:
+                    conn_auth.close()
+            if not authorized:
+                return self.send_text_error(403, "Forbidden")
+
+            # Atomically claim & cancel the timer so finalizer cannot unlink the file
+            PENDING_DELETIONS.pop(matched_key, None)
+            timer = entry.get("timer")
+            if timer:
+                timer.cancel()
+
+        kind = entry.get("kind")
+        if kind == "file":
+            fid = entry["file_id"]
+            ch_id = entry["channel_id"]
+            with DB_WRITE_LOCK:
+                conn = get_db()
+                try:
+                    c = conn.cursor()
+                    c.execute("UPDATE files SET deleted_at = NULL WHERE id = ?", (fid,))
+                    if c.rowcount == 0:
+                        return self.send_text_error(410, "File was already permanently deleted")
+                    c.execute("""
+                        SELECT f.id, f.uploader_id, f.channel_id, f.filename, f.filesize, f.filetype, f.created_at,
+                               u.display_name, u.username
+                        FROM files f
+                        JOIN users u ON f.uploader_id = u.id
+                        WHERE f.id = ?
+                    """, (fid,))
+                    frow = c.fetchone()
+                    c.execute("SELECT id FROM messages WHERE attachment_file_id = ?", (fid,))
+                    msg_ids = [r["id"] for r in c.fetchall()]
+                    conn.commit()
+                    file_obj = dict(frow)
+                    file_obj["url"] = f"/api/files/{fid}"
+                    file_obj["download_url"] = f"/api/files/{fid}?download=1"
+                finally:
+                    conn.close()
+            broadcast_event("file_restored", {
+                "file_id": fid,
+                "channel_id": ch_id,
+                "file": file_obj,
+                "message_ids": msg_ids,
+            }, entry.get("targets"))
+            return self.send_json({"success": True, "kind": "file", "file": file_obj, "message_ids": msg_ids})
+
+        if kind == "emoji":
+            row = entry["row"]
+            srv_id = entry["server_id"]
+            with DB_WRITE_LOCK:
+                conn = get_db()
+                try:
+                    conn.execute("""
+                        INSERT OR REPLACE INTO server_emojis (id, server_id, name, filepath, animated, uploader_id, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, (row["id"], row["server_id"], row["name"], row["filepath"], row["animated"], row["uploader_id"], row["created_at"]))
+                    conn.commit()
+                finally:
+                    conn.close()
+            emoji_obj = {
+                "id": row["id"], "server_id": row["server_id"], "name": row["name"],
+                "url": f"/uploads/emojis/{row['filepath']}", "animated": bool(row["animated"]),
+                "uploader_id": row["uploader_id"],
+            }
+            broadcast_event("server_emojis_updated", {"server_id": srv_id, "action": "add", "emoji": emoji_obj}, entry.get("targets"))
+            return self.send_json({"success": True, "kind": "emoji", "emoji": emoji_obj})
+
+        if kind == "sticker":
+            row = entry["row"]
+            srv_id = entry["server_id"]
+            with DB_WRITE_LOCK:
+                conn = get_db()
+                try:
+                    conn.execute("""
+                        INSERT OR REPLACE INTO server_stickers (id, server_id, name, description, filepath, animated, uploader_id, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (row["id"], row["server_id"], row["name"], row["description"], row["filepath"], row["animated"], row["uploader_id"], row["created_at"]))
+                    conn.commit()
+                finally:
+                    conn.close()
+            st_obj = {
+                "id": row["id"], "server_id": row["server_id"], "name": row["name"],
+                "description": row["description"] or "",
+                "url": f"/uploads/stickers/{row['filepath']}", "animated": bool(row["animated"]),
+                "uploader_id": row["uploader_id"],
+            }
+            broadcast_event("server_stickers_updated", {"server_id": srv_id, "action": "add", "sticker": st_obj}, entry.get("targets"))
+            return self.send_json({"success": True, "kind": "sticker", "sticker": st_obj})
+
+        if kind == "soundboard":
+            row = entry["row"]
+            srv_id = entry["server_id"]
+            with DB_WRITE_LOCK:
+                conn = get_db()
+                try:
+                    conn.execute("""
+                        INSERT OR REPLACE INTO server_soundboard (id, server_id, name, emoji, filepath, duration_ms, uploader_id, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (row["id"], row["server_id"], row["name"], row["emoji"], row["filepath"], row["duration_ms"], row["uploader_id"], row["created_at"]))
+                    conn.commit()
+                finally:
+                    conn.close()
+            clip_obj = {
+                "id": row["id"], "server_id": row["server_id"], "name": row["name"],
+                "emoji": row["emoji"] or "", "url": f"/uploads/soundboard/{row['filepath']}",
+                "duration_ms": row["duration_ms"] or 0, "uploader_id": row["uploader_id"],
+            }
+            broadcast_event("server_soundboard_updated", {"server_id": srv_id, "action": "add", "clip": clip_obj}, entry.get("targets"))
+            return self.send_json({"success": True, "kind": "soundboard", "clip": clip_obj})
+
+        if kind == "gif":
+            row = entry["row"]
+            favs = entry.get("favorites") or []
+            with DB_WRITE_LOCK:
+                conn = get_db()
+                try:
+                    conn.execute("""
+                        INSERT OR REPLACE INTO gif_vault (id, title, tags, filepath, uploader_id, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (row["id"], row["title"], row["tags"], row["filepath"], row["uploader_id"], row["created_at"]))
+                    for fav in favs:
+                        conn.execute(
+                            "INSERT OR IGNORE INTO gif_favorites (user_id, gif_id, created_at) VALUES (?, ?, ?)",
+                            (fav["user_id"], row["id"], fav["created_at"]),
+                        )
+                    conn.commit()
+                finally:
+                    conn.close()
+            tags_raw = row["tags"] or ""
+            gif_obj = {
+                "id": row["id"], "title": row["title"] or "",
+                "tags": [t.strip() for t in tags_raw.split(",") if t.strip()],
+                "tags_raw": tags_raw, "url": f"/uploads/gifs/{row['filepath']}",
+                "uploader_id": row["uploader_id"], "uploader_name": entry.get("uploader_name") or "LAN User",
+                "favorited": any(f["user_id"] == user["id"] for f in favs),
+                "created_at": row["created_at"],
+            }
+            broadcast_event("gif_vault_updated", {"action": "add", "gif": gif_obj})
+            return self.send_json({"success": True, "kind": "gif", "gif": gif_obj})
+
+        return self.send_text_error(400, "Unsupported undo entry")
+
     def _handle_delete_server_emoji(self, user, srv_id: int, emoji_id: int):
         with DB_WRITE_LOCK:
             conn = get_db()
@@ -3943,19 +4522,28 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 if role not in ("admin", "mod"):
                     return self.send_text_error(403, "Only Admins or Mods can delete custom server emojis")
                 c = conn.cursor()
-                c.execute("SELECT filepath FROM server_emojis WHERE id = ? AND server_id = ?", (emoji_id, srv_id))
+                c.execute("SELECT * FROM server_emojis WHERE id = ? AND server_id = ?", (emoji_id, srv_id))
                 row = c.fetchone()
                 if not row:
                     return self.send_text_error(404, "Emoji not found")
+                row_dict = dict(row)
                 c.execute("DELETE FROM server_emojis WHERE id = ?", (emoji_id,))
                 conn.commit()
-                _safe_remove_upload_url(f"/uploads/emojis/{row['filepath']}")
                 c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
                 targets = [r["user_id"] for r in c.fetchall()]
             finally:
                 conn.close()
+        undo_token = _schedule_pending_deletion({
+            "kind": "emoji",
+            "server_id": srv_id,
+            "uploader_id": row_dict.get("uploader_id"),
+            "deleted_by": user["id"],
+            "row": row_dict,
+            "upload_url": f"/uploads/emojis/{row_dict['filepath']}",
+            "targets": targets,
+        })
         broadcast_event("server_emojis_updated", {"server_id": srv_id, "action": "delete", "emoji_id": emoji_id}, targets)
-        return self.send_json({"success": True})
+        return self.send_json({"success": True, "undo_token": undo_token, "undo_seconds": FILE_DELETE_UNDO_SECONDS})
 
     # --- Custom Server Stickers ---
     def _handle_list_server_stickers(self, user, srv_id: int):
@@ -4014,19 +4602,28 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 if role not in ("admin", "mod"):
                     return self.send_text_error(403, "Only Admins or Mods can delete stickers")
                 c = conn.cursor()
-                c.execute("SELECT filepath FROM server_stickers WHERE id = ? AND server_id = ?", (sticker_id, srv_id))
+                c.execute("SELECT * FROM server_stickers WHERE id = ? AND server_id = ?", (sticker_id, srv_id))
                 row = c.fetchone()
                 if not row:
                     return self.send_text_error(404, "Sticker not found")
+                row_dict = dict(row)
                 c.execute("DELETE FROM server_stickers WHERE id = ?", (sticker_id,))
                 conn.commit()
-                _safe_remove_upload_url(f"/uploads/stickers/{row['filepath']}")
                 c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
                 targets = [r["user_id"] for r in c.fetchall()]
             finally:
                 conn.close()
+        undo_token = _schedule_pending_deletion({
+            "kind": "sticker",
+            "server_id": srv_id,
+            "uploader_id": row_dict.get("uploader_id"),
+            "deleted_by": user["id"],
+            "row": row_dict,
+            "upload_url": f"/uploads/stickers/{row_dict['filepath']}",
+            "targets": targets,
+        })
         broadcast_event("server_stickers_updated", {"server_id": srv_id, "action": "delete", "sticker_id": sticker_id}, targets)
-        return self.send_json({"success": True})
+        return self.send_json({"success": True, "undo_token": undo_token, "undo_seconds": FILE_DELETE_UNDO_SECONDS})
 
     # --- Offline LAN GIF Vault & Favorites ---
     def _handle_list_gifs(self, user, q_str: str, fav_only: bool):
@@ -4055,6 +4652,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 tags = r["tags"] or ""
                 if q_str and (q_str not in title.lower() and q_str not in tags.lower()):
                     continue
+                is_pack_2026 = str(r["filepath"] or "").startswith("viral_2026_")
                 gifs.append({
                     "id": r["id"],
                     "title": title,
@@ -4062,8 +4660,9 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     "tags_raw": tags,
                     "url": f"/uploads/gifs/{r['filepath']}",
                     "uploader_id": r["uploader_id"],
-                    "uploader_name": r["uploader_name"] or "LAN User",
+                    "uploader_name": "2026 Viral Pack" if (is_pack_2026 and not r["uploader_id"]) else (r["uploader_name"] or "LAN User"),
                     "favorited": bool(r["favorited"]),
+                    "is_pack_2026": is_pack_2026,
                     "created_at": r["created_at"],
                 })
             return self.send_json({"gifs": gifs})
@@ -4140,7 +4739,12 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             conn = get_db()
             try:
                 c = conn.cursor()
-                c.execute("SELECT uploader_id, filepath FROM gif_vault WHERE id = ?", (gif_id,))
+                c.execute("""
+                    SELECT g.*, u.display_name as uploader_name
+                    FROM gif_vault g
+                    LEFT JOIN users u ON g.uploader_id = u.id
+                    WHERE g.id = ?
+                """, (gif_id,))
                 row = c.fetchone()
                 if not row:
                     return self.send_text_error(404, "GIF not found")
@@ -4148,13 +4752,24 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     c.execute("SELECT 1 FROM servers WHERE owner_id = ? LIMIT 1", (user["id"],))
                     if not c.fetchone():
                         return self.send_text_error(403, "Only the uploader or a server admin can delete this GIF")
+                row_dict = dict(row)
+                c.execute("SELECT user_id, created_at FROM gif_favorites WHERE gif_id = ?", (gif_id,))
+                favs = [dict(r) for r in c.fetchall()]
                 c.execute("DELETE FROM gif_vault WHERE id = ?", (gif_id,))
                 conn.commit()
-                _safe_remove_upload_url(f"/uploads/gifs/{row['filepath']}")
             finally:
                 conn.close()
+        undo_token = _schedule_pending_deletion({
+            "kind": "gif",
+            "uploader_id": row_dict.get("uploader_id"),
+            "uploader_name": row_dict.get("uploader_name") or "LAN User",
+            "deleted_by": user["id"],
+            "row": row_dict,
+            "favorites": favs,
+            "upload_url": f"/uploads/gifs/{row_dict['filepath']}",
+        })
         broadcast_event("gif_vault_updated", {"action": "delete", "gif_id": gif_id})
-        return self.send_json({"success": True})
+        return self.send_json({"success": True, "undo_token": undo_token, "undo_seconds": FILE_DELETE_UNDO_SECONDS})
 
     # --- Local Soundboard ---
     def _handle_list_soundboard(self, user, srv_id: int):
@@ -4210,21 +4825,30 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             try:
                 role = get_user_server_role(conn, srv_id, user["id"])
                 c = conn.cursor()
-                c.execute("SELECT uploader_id, filepath FROM server_soundboard WHERE id = ? AND server_id = ?", (clip_id, srv_id))
+                c.execute("SELECT * FROM server_soundboard WHERE id = ? AND server_id = ?", (clip_id, srv_id))
                 row = c.fetchone()
                 if not row:
                     return self.send_text_error(404, "Sound clip not found")
                 if row["uploader_id"] != user["id"] and role not in ("admin", "mod"):
                     return self.send_text_error(403, "Only Admins, Mods, or the uploader can delete this clip")
+                row_dict = dict(row)
                 c.execute("DELETE FROM server_soundboard WHERE id = ?", (clip_id,))
                 conn.commit()
-                _safe_remove_upload_url(f"/uploads/soundboard/{row['filepath']}")
                 c.execute("SELECT user_id FROM server_members WHERE server_id = ?", (srv_id,))
                 targets = [r["user_id"] for r in c.fetchall()]
             finally:
                 conn.close()
+        undo_token = _schedule_pending_deletion({
+            "kind": "soundboard",
+            "server_id": srv_id,
+            "uploader_id": row_dict.get("uploader_id"),
+            "deleted_by": user["id"],
+            "row": row_dict,
+            "upload_url": f"/uploads/soundboard/{row_dict['filepath']}",
+            "targets": targets,
+        })
         broadcast_event("server_soundboard_updated", {"server_id": srv_id, "action": "delete", "clip_id": clip_id}, targets)
-        return self.send_json({"success": True})
+        return self.send_json({"success": True, "undo_token": undo_token, "undo_seconds": FILE_DELETE_UNDO_SECONDS})
 
     def _handle_play_soundboard(self, user, data):
         try:
@@ -4348,6 +4972,8 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 self.send_response(206)
                 self.send_header("Content-Type", content_type)
                 self.send_header("X-Content-Type-Options", "nosniff")
+                if content_type == "image/svg+xml":
+                    self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
                 self.send_header("Content-Length", str(chunk_len))
@@ -4361,6 +4987,8 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("X-Content-Type-Options", "nosniff")
+        if content_type == "image/svg+xml":
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(file_size))
         self.send_header("Content-Disposition", f'{disp_type}; filename="{safe_disp}"')

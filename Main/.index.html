@@ -229,6 +229,12 @@
         <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/>
       </symbol>
 
+      <!-- Double Check (Read Receipt) -->
+      <symbol id="icon-check-double" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m1.8 13.2 4.1 4.1 8.8-9.2"/>
+        <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m8.2 13.2 4.1 4.1 9.9-10.3"/>
+      </symbol>
+
       <!-- Copy -->
       <symbol id="icon-copy" viewBox="0 0 24 24">
         <rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/>
@@ -432,12 +438,12 @@
           <svg width="28" height="28"><use href="#icon-home"/></svg>
         </div>
         <h1>NetPyS</h1>
-        <p>Zero-internet Wi-Fi servers, encrypted chat &amp; direct P2P voice/video</p>
+        <p>Local chat, voice, and file sharing</p>
       </div>
 
       <div id="auth-offline-notice" class="auth-offline-notice hidden">
         <svg width="16" height="16"><use href="#icon-sparkle"/></svg>
-        <span>No Python LAN server detected on this host. Launch <strong>UI Demo Mode</strong> to test every NetPyS feature offline.</span>
+        <span>No local server running. Use <strong>Demo Mode</strong> below to preview.</span>
       </div>
 
       <div class="auth-tabs" role="tablist">
@@ -498,13 +504,13 @@
               <span>Username</span>
             </div>
             <div class="form-group">
-              <label for="reg-username">Unique LAN handle</label>
+              <label for="reg-username">Handle</label>
               <div class="input-with-prefix">
                 <span class="input-prefix">@</span>
                 <input id="reg-username" type="text" placeholder="alex_rivera" minlength="2" maxlength="24" required />
               </div>
             </div>
-            <p class="reg-col-hint">Used to sign in, accept @mentions, and receive friend requests on your local Wi-Fi network.</p>
+            <p class="reg-col-hint">Used for sign-in and @mentions.</p>
           </div>
 
           <!-- Column 3: Password + Confirm Password with Show/Hide -->
@@ -537,14 +543,14 @@
 
         <div id="register-error" class="auth-error hidden"></div>
 
-        <button id="register-submit" type="submit" class="btn-primary">Create NetPyS Account</button>
+        <button id="register-submit" type="submit" class="btn-primary">Create Account</button>
       </form>
 
-      <div class="auth-divider"><span>or preview interface offline</span></div>
+      <div class="auth-divider"><span>or</span></div>
 
       <button id="btn-enter-demo" type="button" class="btn-demo-launch">
         <svg width="16" height="16"><use href="#icon-sparkle"/></svg>
-        <span>Launch Networkless UI Demo Mode</span>
+        <span>Try Demo Mode</span>
       </button>
     </div>
   </section>
@@ -690,7 +696,7 @@
         <div class="demo-strip-left">
           <svg width="15" height="15"><use href="#icon-sparkle"/></svg>
           <span class="demo-strip-text">
-            <strong>NetPyS UI Demo</strong><span class="demo-strip-detail"> — Zero network requests. Test 3-col register, Admin/Mod approvals, P2P calls &amp; Material You themes.</span>
+            <strong>Demo Mode</strong><span class="demo-strip-detail"> — Local preview</span>
           </span>
         </div>
         <div class="demo-strip-actions">
@@ -761,7 +767,7 @@
               <strong id="rtc-stage-title">Voice &amp; Video Call</strong>
               <span class="rtc-p2p-badge">
                 <svg width="13" height="13"><use href="#icon-signal"/></svg>
-                <span>Direct Wi-Fi P2P • Low Server Energy</span>
+                <span>Direct P2P</span>
               </span>
             </div>
             <button id="btn-rtc-expand" class="header-icon-btn" type="button" title="Expand / Collapse Call Stage" aria-label="Expand Call Stage">
@@ -841,30 +847,30 @@
         <div class="composer-area">
           <!-- Slash Command Autocomplete Palette -->
           <div id="slash-palette" class="slash-palette hidden">
-            <div class="palette-header">NetPyS Slash Commands</div>
+            <div class="palette-header">Commands</div>
             <button class="palette-item" type="button" data-cmd="/poll Question? | Option A | Option B">
               <span class="palette-cmd">/poll</span>
-              <span class="palette-desc">Create an interactive live vote poll</span>
+              <span class="palette-desc">Create a poll</span>
             </button>
             <button class="palette-item" type="button" data-cmd="/roll 2d6">
               <span class="palette-cmd">/roll 2d6</span>
-              <span class="palette-desc">Roll tabletop dice (e.g. 1d20, 2d6)</span>
+              <span class="palette-desc">Roll dice (e.g. 1d20)</span>
             </button>
             <button class="palette-item" type="button" data-cmd="/coin">
               <span class="palette-cmd">/coin</span>
-              <span class="palette-desc">Flip a fair coin</span>
+              <span class="palette-desc">Flip a coin</span>
             </button>
             <button class="palette-item" type="button" data-cmd="/shrug ">
               <span class="palette-cmd">/shrug</span>
-              <span class="palette-desc">Append ¯\_(ツ)_/¯ to your message</span>
+              <span class="palette-desc">Add ¯\_(ツ)_/¯</span>
             </button>
             <button class="palette-item" type="button" data-cmd="/me ">
               <span class="palette-cmd">/me</span>
-              <span class="palette-desc">Send an italicized action message</span>
+              <span class="palette-desc">Send an action</span>
             </button>
             <button class="palette-item" type="button" data-cmd="/clear">
               <span class="palette-cmd">/clear</span>
-              <span class="palette-desc">Clear local chat view</span>
+              <span class="palette-desc">Clear chat view</span>
             </button>
           </div>
 
@@ -948,11 +954,11 @@
         </header>
         <div class="stage-scroll-body">
           <div class="discover-hero">
-            <h3>All NetPyS Servers on Your Wi-Fi</h3>
-            <p>Browse every server created on this network. Open servers auto-join immediately; protected servers route join requests directly to their Admins &amp; Mods.</p>
+            <h3>Local Servers</h3>
+            <p>Browse servers on your network or join with an invite code.</p>
             <div class="discover-invite-row">
-              <input id="discover-invite-input" type="text" placeholder="Enter 6-character invite code..." maxlength="12" />
-              <button id="btn-discover-join-code" class="btn-primary compact" type="button">Join / Request</button>
+              <input id="discover-invite-input" type="text" placeholder="Invite code..." maxlength="12" />
+              <button id="btn-discover-join-code" class="btn-primary compact" type="button">Join</button>
             </div>
           </div>
           <div id="discover-grid" class="discover-grid"></div>
@@ -1044,6 +1050,7 @@
           <span id="popout-pronouns" class="popout-pronouns hidden"></span>
         </div>
         <div id="popout-custom-status" class="popout-custom-status hidden"></div>
+        <div id="popout-last-seen" class="popout-last-seen hidden"></div>
 
         <div class="popout-divider"></div>
 
@@ -1110,6 +1117,7 @@
             <span id="full-prof-pronouns" class="popout-pronouns hidden"></span>
           </div>
           <div id="full-prof-custom-status" class="popout-custom-status hidden"></div>
+          <div id="full-prof-last-seen" class="popout-last-seen hidden"></div>
         </div>
 
         <div class="full-prof-tabs" role="tablist">
@@ -1147,12 +1155,12 @@
   <div id="avatarCropModal" class="modal-backdrop hidden">
     <div class="modal-card crop-modal">
       <button class="modal-x" data-close-modal="avatarCropModal" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
-      <h2 id="crop-modal-title">Edit Avatar Image</h2>
-      <p id="crop-modal-sub" class="modal-sub">Drag to reposition and zoom to frame your circular profile picture.</p>
+      <h2 id="crop-modal-title">Edit Avatar</h2>
+      <p id="crop-modal-sub" class="modal-sub">Drag and zoom to crop.</p>
 
       <div id="crop-gif-notice" class="crop-gif-notice hidden">
         <svg width="16" height="16"><use href="#icon-sparkle"/></svg>
-        <span>Animated GIF detected — preserving full animation frames intact.</span>
+        <span>Animated GIF — animation preserved.</span>
       </div>
 
       <div class="crop-stage-wrap">
@@ -1202,14 +1210,17 @@
     <!-- Tab 2: Offline LAN GIF Vault & Favorites -->
     <div id="expr-panel-gif" class="expr-panel hidden">
       <div class="gif-toolbar">
-        <input id="gif-search-input" type="text" placeholder="Search LAN GIFs by title or #tag..." />
-        <button id="btn-toggle-gif-upload" type="button" class="btn-primary compact" style="padding:6px 10px;font-size:12px;" title="Upload GIF to LAN Vault">
+        <input id="gif-search-input" type="text" placeholder="Search GIFs or #tags..." />
+        <button id="btn-toggle-gif-upload" type="button" class="btn-primary compact" style="padding:6px 10px;font-size:12px;" title="Upload GIF">
           <svg width="13" height="13"><use href="#icon-upload"/></svg>
           <span>Upload</span>
         </button>
       </div>
       <div class="gif-subtabs">
-        <button type="button" class="gif-subtab active" data-gif-filter="all">All LAN GIFs</button>
+        <button type="button" class="gif-subtab active" data-gif-filter="all">All</button>
+        <button type="button" class="gif-subtab" data-gif-filter="viral2026">🔥 2026 Pack</button>
+        <button type="button" class="gif-subtab" data-gif-filter="memes">😂 Memes</button>
+        <button type="button" class="gif-subtab" data-gif-filter="reactions">⚡ Reactions</button>
         <button type="button" class="gif-subtab" data-gif-filter="favorites">
           <svg width="13" height="13"><use href="#icon-star-filled"/></svg>
           <span>Favorites</span>
@@ -1217,18 +1228,18 @@
         </button>
       </div>
       <form id="form-upload-gif" class="gif-upload-drawer hidden">
-        <input id="input-gif-file" type="file" accept="image/gif,image/webp" class="hidden" />
+        <input id="input-gif-file" type="file" accept="image/gif,image/webp,image/png,image/jpeg" class="hidden" />
         <div class="gif-upload-row">
-          <button id="btn-pick-gif-file" type="button" class="btn-ghost" style="padding:6px 10px;font-size:12px;">Choose .gif / .webp</button>
+          <button id="btn-pick-gif-file" type="button" class="btn-ghost" style="padding:6px 10px;font-size:12px;">Choose File</button>
           <span id="gif-upload-filename" class="gif-upload-filename">No file selected</span>
         </div>
         <div class="gif-upload-inputs">
-          <input id="gif-upload-title" type="text" placeholder="Title (e.g. Party Hype)" maxlength="64" required />
-          <input id="gif-upload-tags" type="text" placeholder="Tags (comma-separated: hype, dance, gg)" maxlength="180" />
+          <input id="gif-upload-title" type="text" placeholder="Title" maxlength="64" required />
+          <input id="gif-upload-tags" type="text" placeholder="Tags (hype, gg)" maxlength="180" />
         </div>
         <div class="gif-upload-actions">
           <button id="btn-cancel-gif-upload" type="button" class="btn-ghost" style="padding:5px 10px;font-size:12px;">Cancel</button>
-          <button id="btn-submit-gif-upload" type="submit" class="btn-primary compact" style="padding:5px 12px;font-size:12px;">Add to LAN Vault</button>
+          <button id="btn-submit-gif-upload" type="submit" class="btn-primary compact" style="padding:5px 12px;font-size:12px;">Upload</button>
         </div>
       </form>
       <div id="gif-vault-grid" class="gif-vault-grid expr-scroll-body"></div>
@@ -1237,7 +1248,7 @@
     <!-- Tab 3: Custom Server Stickers -->
     <div id="expr-panel-sticker" class="expr-panel hidden">
       <div class="emoji-picker-header">
-        <input id="sticker-search-input" type="text" placeholder="Search server stickers..." />
+        <input id="sticker-search-input" type="text" placeholder="Search stickers..." />
       </div>
       <div id="sticker-picker-grid" class="sticker-picker-grid expr-scroll-body"></div>
     </div>
@@ -1245,7 +1256,7 @@
     <!-- Tab 4: Local Soundboard -->
     <div id="expr-panel-soundboard" class="expr-panel hidden">
       <div class="soundboard-picker-head">
-        <span>Click any clip to play for everyone in this channel / voice room</span>
+        <span>Click a clip to play</span>
       </div>
       <div id="soundboard-picker-grid" class="soundboard-picker-grid expr-scroll-body"></div>
     </div>
@@ -1274,15 +1285,15 @@
         </div>
         <label class="toggle-card" for="new-server-require-approval">
           <div class="toggle-card-info">
-            <strong>Require Admin / Mod Approval to Join</strong>
-            <span>When ON, only Admins or Mods can add users or approve requests. Turn OFF to let anyone join automatically from Discover or invite codes.</span>
+            <strong>Require approval to join</strong>
+            <span>Admins or mods approve new members.</span>
           </div>
           <input id="new-server-require-approval" type="checkbox" class="toggle-switch" checked />
         </label>
         <label class="toggle-card" for="new-server-require-call-perm">
           <div class="toggle-card-info">
-            <strong>Require Permission for Voice &amp; Video Calls</strong>
-            <span>When ON, members must request permission from an Admin or Mod before joining voice or video calls in this server.</span>
+            <strong>Require call permission</strong>
+            <span>Members need approval before joining calls.</span>
           </div>
           <input id="new-server-require-call-perm" type="checkbox" class="toggle-switch" checked />
         </label>
@@ -1296,10 +1307,10 @@
           <label for="join-invite-code">Invite Code</label>
           <input id="join-invite-code" type="text" placeholder="e.g. AB34XY" maxlength="12" required />
         </div>
-        <p class="modal-hint-text">If the server has approval required enabled, your request will be sent to its Admins &amp; Mods.</p>
+        <p class="modal-hint-text">Protected servers require admin approval.</p>
         <div class="modal-footer">
           <button type="button" class="btn-ghost" data-close-modal="serverModal">Cancel</button>
-          <button type="submit" class="btn-primary compact">Join / Request Access</button>
+          <button type="submit" class="btn-primary compact">Join</button>
         </div>
       </form>
     </div>
@@ -1324,8 +1335,8 @@
       <div class="settings-body">
         <!-- Tab 1: Access & General -->
         <div id="srv-panel-access" class="settings-panel">
-          <h2>Server Settings &amp; Access</h2>
-          <p class="modal-sub">Control whether users need Admin/Mod permission to join the server or participate in voice &amp; video calls.</p>
+          <h2>Server Settings</h2>
+          <p class="modal-sub">Manage server details and member permissions.</p>
           <form id="form-server-settings">
             <div class="form-group">
               <label for="edit-server-name">Server Name</label>
@@ -1337,28 +1348,28 @@
             </div>
             <label class="toggle-card" for="edit-server-require-approval">
               <div class="toggle-card-info">
-                <strong>Require Admin / Mod Approval to Join</strong>
-                <span>ON: Only Admins &amp; Mods can add users or approve join requests. OFF: Auto-join is enabled for everyone on Discover.</span>
+                <strong>Require approval to join</strong>
+                <span>Admins or mods approve join requests.</span>
               </div>
               <input id="edit-server-require-approval" type="checkbox" class="toggle-switch" />
             </label>
             <label class="toggle-card" for="edit-server-require-call-perm">
               <div class="toggle-card-info">
-                <strong>Require Permission for Voice &amp; Video Calls</strong>
-                <span>ON: Regular members must request Admin/Mod approval before entering voice or video rooms. OFF: All members can call freely.</span>
+                <strong>Require call permission</strong>
+                <span>Members need approval to join voice or video.</span>
               </div>
               <input id="edit-server-require-call-perm" type="checkbox" class="toggle-switch" />
             </label>
             <div class="modal-footer sticky-save-bar">
-              <button type="submit" class="btn-primary compact">Save Server Settings</button>
+              <button type="submit" class="btn-primary compact">Save Changes</button>
             </div>
           </form>
         </div>
 
         <!-- Tab 2: Server Branding & Role Aesthetics -->
         <div id="srv-panel-branding" class="settings-panel hidden">
-          <h2>Server Branding &amp; Role Aesthetics</h2>
-          <p class="modal-sub">Upload static or animated GIF server icons &amp; banners, and customize role colors, icons, and text glow effects.</p>
+          <h2>Branding &amp; Roles</h2>
+          <p class="modal-sub">Customize server icon, banner, and role styles.</p>
 
           <div class="branding-preview-card">
             <div id="srv-brand-banner-preview" class="srv-brand-banner-preview">
@@ -1372,54 +1383,54 @@
 
           <div class="form-row-2" style="margin-bottom:14px;">
             <div class="upload-control-card">
-              <div class="upload-control-label">Server Icon (PNG / JPG / WEBP / GIF)</div>
+              <div class="upload-control-label">Server Icon</div>
               <div class="upload-control-btns">
                 <input id="input-server-icon-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
-                <button id="btn-upload-server-icon" type="button" class="btn-primary compact"><svg width="14" height="14"><use href="#icon-camera"/></svg><span>Upload Icon</span></button>
+                <button id="btn-upload-server-icon" type="button" class="btn-primary compact"><svg width="14" height="14"><use href="#icon-camera"/></svg><span>Upload</span></button>
                 <button id="btn-clear-server-icon" type="button" class="btn-ghost">Remove</button>
               </div>
             </div>
             <div class="upload-control-card">
-              <div class="upload-control-label">Server Banner (PNG / JPG / WEBP / GIF)</div>
+              <div class="upload-control-label">Server Banner</div>
               <div class="upload-control-btns">
                 <input id="input-server-banner-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
-                <button id="btn-upload-server-banner" type="button" class="btn-primary compact"><svg width="14" height="14"><use href="#icon-image"/></svg><span>Upload Banner</span></button>
+                <button id="btn-upload-server-banner" type="button" class="btn-primary compact"><svg width="14" height="14"><use href="#icon-image"/></svg><span>Upload</span></button>
                 <button id="btn-clear-server-banner" type="button" class="btn-ghost">Remove</button>
               </div>
             </div>
           </div>
 
           <div class="form-group">
-            <label>Server Banner Gradient Presets</label>
+            <label>Banner Gradients</label>
             <div id="srv-banner-gradient-presets" class="gradient-presets-grid"></div>
           </div>
 
           <div class="admin-section-sep"></div>
 
-          <h3 class="settings-subhead">Role Icons &amp; Styled Names</h3>
-          <p class="modal-sub" style="margin-bottom:12px;">Customize how Admin, Moderator, and Member names appear in chat and the member list.</p>
+          <h3 class="settings-subhead">Role Styles</h3>
+          <p class="modal-sub" style="margin-bottom:12px;">Set colors and icons for each role.</p>
           <div id="srv-role-styles-editor" class="role-styles-editor"></div>
           <div class="modal-footer sticky-save-bar">
-            <button id="btn-save-role-styles" type="button" class="btn-primary compact">Save Branding &amp; Role Styles</button>
+            <button id="btn-save-role-styles" type="button" class="btn-primary compact">Save Changes</button>
           </div>
         </div>
 
         <!-- Tab 2B: Custom Server Emojis, Stickers & Local Soundboard -->
         <div id="srv-panel-media" class="settings-panel hidden">
-          <h2>Custom Emojis, Stickers &amp; Soundboard</h2>
-          <p class="modal-sub">Upload offline server emojis (:shortcode:), large stickers, and local .mp3/.wav/.ogg soundboard clips.</p>
+          <h2>Emojis, Stickers &amp; Sounds</h2>
+          <p class="modal-sub">Upload custom emojis, stickers, and audio clips.</p>
 
           <!-- Custom Emojis Manager -->
           <div class="media-mgr-block">
             <div class="media-mgr-head">
-              <h3>Custom Server Emojis</h3>
-              <span class="media-mgr-hint">PNG, JPG, WEBP, or animated GIF (max 4 MB)</span>
+              <h3>Custom Emojis</h3>
+              <span class="media-mgr-hint">Image or GIF · max 4 MB</span>
             </div>
             <form id="form-upload-server-emoji" class="media-upload-inline">
               <input id="input-srv-emoji-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
-              <button id="btn-pick-srv-emoji" type="button" class="btn-ghost">Choose Image</button>
-              <input id="input-srv-emoji-name" type="text" placeholder="shortcode (e.g. hype_cat)" maxlength="32" required />
-              <button type="submit" class="btn-primary compact">Upload Emoji</button>
+              <button id="btn-pick-srv-emoji" type="button" class="btn-ghost">Choose File</button>
+              <input id="input-srv-emoji-name" type="text" placeholder="shortcode" maxlength="32" required />
+              <button type="submit" class="btn-primary compact">Upload</button>
             </form>
             <div id="srv-emojis-list" class="srv-media-grid"></div>
           </div>
@@ -1429,14 +1440,14 @@
           <!-- Custom Stickers Manager -->
           <div class="media-mgr-block">
             <div class="media-mgr-head">
-              <h3>Custom Server Stickers</h3>
-              <span class="media-mgr-hint">Larger static or animated stickers (max 6 MB)</span>
+              <h3>Stickers</h3>
+              <span class="media-mgr-hint">Image or GIF · max 6 MB</span>
             </div>
             <form id="form-upload-server-sticker" class="media-upload-inline">
               <input id="input-srv-sticker-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
-              <button id="btn-pick-srv-sticker" type="button" class="btn-ghost">Choose Image</button>
-              <input id="input-srv-sticker-name" type="text" placeholder="Sticker Name (e.g. Ship It)" maxlength="36" required />
-              <button type="submit" class="btn-primary compact">Upload Sticker</button>
+              <button id="btn-pick-srv-sticker" type="button" class="btn-ghost">Choose File</button>
+              <input id="input-srv-sticker-name" type="text" placeholder="Sticker name" maxlength="36" required />
+              <button type="submit" class="btn-primary compact">Upload</button>
             </form>
             <div id="srv-stickers-list" class="srv-media-grid stickers"></div>
           </div>
@@ -1446,15 +1457,15 @@
           <!-- Local Soundboard Manager -->
           <div class="media-mgr-block">
             <div class="media-mgr-head">
-              <h3>Local Soundboard Clips</h3>
-              <span class="media-mgr-hint">Short .mp3, .wav, or .ogg clips (max 5 MB)</span>
+              <h3>Soundboard</h3>
+              <span class="media-mgr-hint">MP3, WAV, or OGG · max 5 MB</span>
             </div>
             <form id="form-upload-server-sound" class="media-upload-inline">
               <input id="input-srv-sound-file" type="file" accept="audio/mpeg,audio/wav,audio/ogg,audio/webm,.mp3,.wav,.ogg" class="hidden" />
               <button id="btn-pick-srv-sound" type="button" class="btn-ghost">Choose Audio</button>
               <input id="input-srv-sound-emoji" type="text" placeholder="🔊" maxlength="8" style="max-width:64px;text-align:center;" />
-              <input id="input-srv-sound-name" type="text" placeholder="Sound Name (e.g. Airhorn)" maxlength="36" required />
-              <button type="submit" class="btn-primary compact">Upload Clip</button>
+              <input id="input-srv-sound-name" type="text" placeholder="Clip name" maxlength="36" required />
+              <button type="submit" class="btn-primary compact">Upload</button>
             </form>
             <div id="srv-soundboard-list" class="srv-sound-list"></div>
           </div>
@@ -1462,26 +1473,26 @@
 
         <!-- Tab 3: Directly Add LAN Users -->
         <div id="srv-panel-add-users" class="settings-panel hidden">
-          <h2>Add LAN Users</h2>
-          <p class="modal-sub">Admins and Mods can grant immediate server membership to any registered NetPyS user.</p>
+          <h2>Add Users</h2>
+          <p class="modal-sub">Add a user directly to this server.</p>
           <div id="srv-add-users-list" class="admin-list"></div>
         </div>
 
         <!-- Tab 4: Pending Join & Voice/Video Call Requests -->
         <div id="srv-panel-requests" class="settings-panel hidden">
-          <h2>Pending Join Requests</h2>
-          <p class="modal-sub">Approve or decline users waiting to enter this server.</p>
+          <h2>Join Requests</h2>
+          <p class="modal-sub">Pending server join requests.</p>
           <div id="srv-requests-list" class="admin-list"></div>
           <div class="admin-section-sep"></div>
-          <h2>Voice &amp; Video Call Permission Requests</h2>
-          <p class="modal-sub">Grant or deny members requesting permission to join voice and video calls.</p>
+          <h2>Call Requests</h2>
+          <p class="modal-sub">Members waiting for call access.</p>
           <div id="srv-call-requests-list" class="admin-list"></div>
         </div>
 
         <!-- Tab 5: Members & Role Management -->
         <div id="srv-panel-members" class="settings-panel hidden">
-          <h2>Members, Roles &amp; Call Access</h2>
-          <p class="modal-sub">Admins and Mods can allow/revoke voice &amp; video calling per member, assign Mod roles, or remove users.</p>
+          <h2>Members &amp; Roles</h2>
+          <p class="modal-sub">Manage roles, call access, and members.</p>
           <div id="srv-members-manage-list" class="admin-list"></div>
         </div>
       </div>
@@ -1493,7 +1504,7 @@
     <div class="modal-card wide">
       <button class="modal-x" data-close-modal="channelFilesModal" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
       <h2 id="channel-files-title">Shared Files</h2>
-      <p class="modal-sub">Files uploaded inside this specific conversation. Only participants here can view or download them.</p>
+      <p class="modal-sub">Files shared in this conversation.</p>
       <div id="channel-files-list" class="channel-files-list"></div>
     </div>
   </div>
@@ -1502,8 +1513,8 @@
   <div id="inviteModal" class="modal-backdrop hidden">
     <div class="modal-card">
       <button class="modal-x" data-close-modal="inviteModal" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
-      <h2>Invite Friends on Wi-Fi</h2>
-      <p id="invite-modal-sub" class="modal-sub">Share this 6-character code with anyone connected to your local Wi-Fi network.</p>
+      <h2>Invite Code</h2>
+      <p id="invite-modal-sub" class="modal-sub">Share this code to invite others.</p>
       <div class="invite-code-box">
         <code id="invite-code-display">------</code>
         <button id="btn-copy-invite" class="btn-primary compact" type="button">
@@ -1526,17 +1537,17 @@
             <label class="ctype-option">
               <input type="radio" name="ctype" value="text" checked />
               <svg width="18" height="18"><use href="#icon-hash"/></svg>
-              <div><strong>Text</strong><span>Messages, files, polls &amp; markdown</span></div>
+              <div><strong>Text</strong><span>Messages, files, and polls</span></div>
             </label>
             <label class="ctype-option">
               <input type="radio" name="ctype" value="announcement" />
               <svg width="18" height="18"><use href="#icon-megaphone"/></svg>
-              <div><strong>Announcement</strong><span>Important updates for this server</span></div>
+              <div><strong>Announcement</strong><span>Server updates</span></div>
             </label>
             <label class="ctype-option">
               <input type="radio" name="ctype" value="voice" />
               <svg width="18" height="18"><use href="#icon-speaker"/></svg>
-              <div><strong>Voice &amp; Video</strong><span>Direct P2P WebRTC audio/video room</span></div>
+              <div><strong>Voice &amp; Video</strong><span>Audio and video room</span></div>
             </label>
           </div>
         </div>
@@ -1550,13 +1561,40 @@
         </div>
         <div class="form-group">
           <label for="new-ch-topic">Topic (Optional)</label>
-          <input id="new-ch-topic" type="text" placeholder="Short description of this channel" maxlength="140" />
+          <input id="new-ch-topic" type="text" placeholder="Channel topic" maxlength="140" />
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-ghost" data-close-modal="channelModal">Cancel</button>
           <button type="submit" class="btn-primary compact">Create Channel</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Confirm Delete Channel -->
+  <div id="deleteChannelModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="delete-channel-title">
+    <div class="modal-card confirm-modal-card">
+      <button class="modal-x" data-close-modal="deleteChannelModal" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
+      <div class="confirm-modal-head">
+        <div class="confirm-modal-icon danger" aria-hidden="true">
+          <svg width="22" height="22"><use href="#icon-trash"/></svg>
+        </div>
+        <div>
+          <h2 id="delete-channel-title">Delete Channel</h2>
+          <p id="delete-channel-server" class="confirm-modal-sub"></p>
+        </div>
+      </div>
+      <div class="confirm-channel-preview">
+        <svg id="delete-channel-type-icon" width="16" height="16"><use href="#icon-hash"/></svg>
+        <span id="delete-channel-name">channel</span>
+      </div>
+      <p class="confirm-modal-desc">
+        Delete this channel and all of its messages? This cannot be undone.
+      </p>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" data-close-modal="deleteChannelModal">Cancel</button>
+        <button id="btn-confirm-delete-channel" type="button" class="btn-danger compact">Delete Channel</button>
+      </div>
     </div>
   </div>
 
@@ -1589,10 +1627,10 @@
         <!-- Tab 1: Rich Nitro User Profile & Cosmetics -->
         <div id="stab-panel-profile" class="settings-panel">
           <div class="settings-panel-head">
-            <h2>My Profile &amp; Cosmetics</h2>
-            <button type="submit" form="form-profile-settings" class="btn-primary compact settings-quick-save">Save Changes</button>
+            <h2>Profile</h2>
+            <button type="submit" form="form-profile-settings" class="btn-primary compact settings-quick-save">Save</button>
           </div>
-          <p class="modal-sub">Customize your static or animated GIF avatar, profile banner, animated frame decoration, Nitro theme colors, and effects.</p>
+          <p class="modal-sub">Edit your avatar, banner, bio, and profile style.</p>
 
           <!-- Live Nitro Profile Preview Card -->
           <div id="settings-profile-preview" class="settings-profile-preview">
@@ -1621,18 +1659,18 @@
           <!-- Avatar & Banner Upload Bar -->
           <div class="form-row-2" style="margin-bottom:16px;">
             <div class="upload-control-card">
-              <div class="upload-control-label">Avatar (PNG, JPG, WEBP, GIF)</div>
+              <div class="upload-control-label">Avatar</div>
               <div class="upload-control-btns">
                 <input id="input-avatar-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
-                <button id="btn-upload-avatar" type="button" class="btn-primary compact"><svg width="14" height="14"><use href="#icon-camera"/></svg><span>Change Avatar</span></button>
+                <button id="btn-upload-avatar" type="button" class="btn-primary compact"><svg width="14" height="14"><use href="#icon-camera"/></svg><span>Change</span></button>
                 <button id="btn-clear-avatar" type="button" class="btn-ghost">Remove</button>
               </div>
             </div>
             <div class="upload-control-card">
-              <div class="upload-control-label">Banner Image / GIF</div>
+              <div class="upload-control-label">Banner</div>
               <div class="upload-control-btns">
                 <input id="input-banner-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
-                <button id="btn-upload-banner" type="button" class="btn-primary compact"><svg width="14" height="14"><use href="#icon-image"/></svg><span>Upload Banner</span></button>
+                <button id="btn-upload-banner" type="button" class="btn-primary compact"><svg width="14" height="14"><use href="#icon-image"/></svg><span>Upload</span></button>
                 <button id="btn-clear-banner" type="button" class="btn-ghost">Remove</button>
               </div>
             </div>
@@ -1646,57 +1684,57 @@
               </div>
               <div class="form-group">
                 <label for="prof-pronouns">Pronouns</label>
-                <input id="prof-pronouns" type="text" placeholder="e.g. they/them, he/him, she/her" maxlength="32" />
+                <input id="prof-pronouns" type="text" placeholder="they/them, he/him, she/her" maxlength="32" />
               </div>
             </div>
 
             <div class="form-row-2">
               <div class="form-group">
-                <label for="prof-status">Presence Status</label>
+                <label for="prof-status">Status</label>
                 <select id="prof-status">
                   <option value="online">Online</option>
                   <option value="idle">Idle</option>
                   <option value="dnd">Do Not Disturb</option>
-                  <option value="offline">Invisible / Offline</option>
+                  <option value="offline">Invisible</option>
                 </select>
               </div>
               <div class="form-group">
-                <label for="prof-custom-status">Custom Status (Optional Emoji + Text)</label>
+                <label for="prof-custom-status">Custom Status</label>
                 <div class="status-input-split">
                   <input id="prof-status-emoji" type="text" placeholder="⚡" maxlength="8" aria-label="Status Emoji" />
-                  <input id="prof-custom-status" type="text" placeholder="What are you working on?" maxlength="80" />
+                  <input id="prof-custom-status" type="text" placeholder="What are you up to?" maxlength="80" />
                 </div>
               </div>
             </div>
 
             <div class="form-group">
-              <label for="prof-bio">About Me (Markdown supported: **bold**, *italic*, `code`, ||spoiler||)</label>
-              <textarea id="prof-bio" rows="3" placeholder="Tell people on your Wi-Fi a bit about yourself..." maxlength="240"></textarea>
+              <label for="prof-bio">About Me</label>
+              <textarea id="prof-bio" rows="3" placeholder="Write a short bio..." maxlength="240"></textarea>
             </div>
 
             <div class="form-row-2">
               <div class="form-group">
-                <label>Fallback Avatar Color</label>
+                <label>Avatar Color</label>
                 <div id="avatar-color-swatches" class="color-swatches"></div>
               </div>
               <div class="form-group">
-                <label>Banner Solid Color</label>
+                <label>Banner Color</label>
                 <div id="banner-color-swatches" class="color-swatches"></div>
               </div>
             </div>
 
             <div class="form-group">
-              <label>Banner CSS Gradients</label>
+              <label>Banner Gradients</label>
               <div id="prof-banner-gradient-presets" class="gradient-presets-grid"></div>
             </div>
 
             <div class="form-group">
-              <label>Avatar Decoration (Pure CSS/SVG Animated Frame)</label>
+              <label>Avatar Frame</label>
               <div id="avatar-decoration-grid" class="decoration-picker-grid"></div>
             </div>
 
             <div class="form-group">
-              <label>Nitro Profile Card Theme (Primary &amp; Accent)</label>
+              <label>Profile Card Colors</label>
               <div class="profile-theme-controls">
                 <label class="color-pick-chip">
                   <span>Primary</span>
@@ -1706,23 +1744,23 @@
                   <span>Accent</span>
                   <input id="prof-theme-accent" type="color" value="#5865f2" />
                 </label>
-                <button id="btn-reset-profile-theme" type="button" class="btn-ghost" style="padding:6px 12px;font-size:12.5px;">Reset Default</button>
+                <button id="btn-reset-profile-theme" type="button" class="btn-ghost" style="padding:6px 12px;font-size:12.5px;">Reset</button>
               </div>
               <div id="profile-theme-presets" class="nitro-theme-presets"></div>
             </div>
 
             <div class="form-group">
-              <label>Profile Effect Overlay</label>
+              <label>Profile Effect</label>
               <div id="profile-effect-grid" class="effect-picker-grid"></div>
             </div>
 
             <div class="form-group">
-              <label>Profile SVG Badges</label>
+              <label>Badges</label>
               <div id="profile-badges-picker" class="badges-picker-grid"></div>
             </div>
 
             <div class="modal-footer sticky-save-bar">
-              <button type="submit" class="btn-primary compact">Save Profile Cosmetics</button>
+              <button type="submit" class="btn-primary compact">Save Profile</button>
             </div>
           </form>
         </div>
@@ -1730,15 +1768,15 @@
         <!-- Tab 2: Per-Server Profiles (Override Nickname & Avatar per Server) -->
         <div id="stab-panel-server-profiles" class="settings-panel hidden">
           <h2>Server Profiles</h2>
-          <p class="modal-sub">Override your display nickname and avatar individually for each server without changing your global profile.</p>
+          <p class="modal-sub">Set a different nickname or avatar per server.</p>
 
           <div class="form-group">
-            <label for="srv-prof-select">Choose a Server</label>
+            <label for="srv-prof-select">Server</label>
             <select id="srv-prof-select"></select>
           </div>
 
           <div id="srv-prof-empty" class="empty-state hidden">
-            <p>Join or create a server first to configure per-server profiles.</p>
+            <p>Join a server first.</p>
           </div>
 
           <div id="srv-prof-editor">
@@ -1755,28 +1793,28 @@
 
             <div class="form-group">
               <label for="srv-prof-nickname">Server Nickname</label>
-              <input id="srv-prof-nickname" type="text" placeholder="Leave blank to use your global Display Name" maxlength="32" />
+              <input id="srv-prof-nickname" type="text" placeholder="Default display name" maxlength="32" />
             </div>
 
             <div class="upload-control-card" style="margin-bottom:16px;">
-              <div class="upload-control-label">Per-Server Avatar Override (PNG / JPG / WEBP / GIF)</div>
+              <div class="upload-control-label">Server Avatar</div>
               <div class="upload-control-btns">
                 <input id="input-srv-avatar-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
-                <button id="btn-upload-srv-avatar" type="button" class="btn-primary compact"><svg width="14" height="14"><use href="#icon-camera"/></svg><span>Upload Server Avatar</span></button>
-                <button id="btn-clear-srv-avatar" type="button" class="btn-ghost">Reset to Global Avatar</button>
+                <button id="btn-upload-srv-avatar" type="button" class="btn-primary compact"><svg width="14" height="14"><use href="#icon-camera"/></svg><span>Upload</span></button>
+                <button id="btn-clear-srv-avatar" type="button" class="btn-ghost">Reset</button>
               </div>
             </div>
 
             <div class="modal-footer sticky-save-bar">
-              <button id="btn-save-srv-profile" type="button" class="btn-primary compact">Save Server Profile</button>
+              <button id="btn-save-srv-profile" type="button" class="btn-primary compact">Save Changes</button>
             </div>
           </div>
         </div>
 
         <!-- Tab 3: Universal Material You Color Engine & AMOLED Black -->
         <div id="stab-panel-appearance" class="settings-panel hidden">
-          <h2>Universal Colors &amp; AMOLED Black</h2>
-          <p class="modal-sub">Customize NetPyS with any color across the entire spectrum, choose a Material You color style, or enable true #000000 AMOLED Black — 100% offline.</p>
+          <h2>Theme &amp; Colors</h2>
+          <p class="modal-sub">Pick an accent color, surface mode, or AMOLED black.</p>
 
           <!-- Live Material You Preview Card -->
           <div id="m3-live-preview" class="m3-live-preview">
@@ -1784,127 +1822,127 @@
               <div class="m3-preview-brand">
                 <span class="m3-preview-fab"><svg width="18" height="18"><use href="#icon-home"/></svg></span>
                 <div>
-                  <strong>NetPyS Universal Theme</strong>
-                  <span id="m3-preview-caption">Material Dark · Seed #5B8C6E</span>
+                  <strong>Theme Preview</strong>
+                  <span id="m3-preview-caption">Dark · #5B8C6E</span>
                 </div>
               </div>
-              <button id="btn-preview-notif" type="button" class="m3-preview-pill m3-preview-notif-btn">Preview Notification</button>
+              <button id="btn-preview-notif" type="button" class="m3-preview-pill m3-preview-notif-btn">Test Alert</button>
             </div>
             <div class="m3-preview-swatches">
               <span class="m3-token-chip primary">Primary</span>
               <span class="m3-token-chip container">Container</span>
-              <span class="m3-token-chip secondary">Tonal Nav</span>
+              <span class="m3-token-chip secondary">Tonal</span>
               <span class="m3-token-chip surface">Surface</span>
             </div>
           </div>
 
-          <h3 class="settings-subhead">Surface Mode &amp; AMOLED Black</h3>
+          <h3 class="settings-subhead">Surface Mode</h3>
           <div class="m3-mode-segmented" role="radiogroup" aria-label="Surface Mode">
-            <button class="m3-mode-btn" data-theme-choice="dark" type="button">Material Dark</button>
-            <button class="m3-mode-btn" data-theme-choice="amoled" type="button">AMOLED Black</button>
-            <button class="m3-mode-btn" data-theme-choice="light" type="button">Material Light</button>
+            <button class="m3-mode-btn" data-theme-choice="dark" type="button">Dark</button>
+            <button class="m3-mode-btn" data-theme-choice="amoled" type="button">AMOLED</button>
+            <button class="m3-mode-btn" data-theme-choice="light" type="button">Light</button>
           </div>
 
           <label class="toggle-card amoled-toggle-card" for="appearance-amoled-toggle" style="margin-top:12px;">
             <div class="toggle-card-info">
-              <strong>True AMOLED Pitch Black (#000000)</strong>
-              <span>Pure OLED zero-light black canvas across rails, sidebars, chats, headers, and modals paired with your universal accent color.</span>
+              <strong>AMOLED Black</strong>
+              <span>True black background for OLED displays.</span>
             </div>
             <input id="appearance-amoled-toggle" type="checkbox" class="toggle-switch" />
           </label>
 
-          <h3 class="settings-subhead" style="margin-top:18px;">Universal Color Spectrum</h3>
+          <h3 class="settings-subhead" style="margin-top:18px;">Accent Color</h3>
           <div class="m3-hue-card">
             <div class="slider-label-row" style="margin-bottom:10px;">
-              <span class="m3-tint-label">Universal Hue Slider</span>
+              <span class="m3-tint-label">Hue</span>
               <span id="m3-hue-readout" class="m3-tint-hint tabular">143° · #5B8C6E</span>
             </div>
-            <input id="m3-hue-slider" class="m3-hue-slider" type="range" min="0" max="359" step="1" value="143" aria-label="Universal theme hue slider" />
+            <input id="m3-hue-slider" class="m3-hue-slider" type="range" min="0" max="359" step="1" value="143" aria-label="Theme hue slider" />
           </div>
 
           <div id="m3-seed-grid" class="m3-seed-grid"></div>
 
           <div class="m3-custom-row">
             <label class="m3-color-picker-chip" for="m3-custom-seed-input">
-              <span class="m3-color-picker-label">Custom Universal Color</span>
+              <span class="m3-color-picker-label">Custom Color</span>
               <div class="m3-color-picker-right">
                 <input id="m3-custom-hex-text" class="m3-hex-text-input tabular" type="text" value="#5B8C6E" maxlength="7" spellcheck="false" aria-label="Enter hex color code" />
-                <input id="m3-custom-seed-input" type="color" value="#5b8c6e" aria-label="Choose custom universal seed color" />
+                <input id="m3-custom-seed-input" type="color" value="#5b8c6e" aria-label="Choose custom color" />
               </div>
             </label>
-            <button id="btn-m3-reset" type="button" class="btn-ghost">Reset Default</button>
+            <button id="btn-m3-reset" type="button" class="btn-ghost">Reset</button>
           </div>
 
           <div class="m3-tint-section" style="margin-bottom:12px;">
             <div class="slider-label-row" style="margin-bottom:8px;">
-              <span class="m3-tint-label">Universal Color Style</span>
-              <span id="m3-style-desc" class="m3-tint-hint">Balanced Material You dynamic palette</span>
+              <span class="m3-tint-label">Color Style</span>
+              <span id="m3-style-desc" class="m3-tint-hint">Balanced palette</span>
             </div>
-            <div class="m3-style-segmented" role="radiogroup" aria-label="Universal Color Style">
+            <div class="m3-style-segmented" role="radiogroup" aria-label="Color Style">
               <button class="m3-style-btn active" data-color-style="tonal" type="button">Tonal</button>
               <button class="m3-style-btn" data-color-style="vibrant" type="button">Vibrant</button>
               <button class="m3-style-btn" data-color-style="expressive" type="button">Expressive</button>
-              <button class="m3-style-btn" data-color-style="monochrome" type="button">Monochrome</button>
+              <button class="m3-style-btn" data-color-style="monochrome" type="button">Mono</button>
             </div>
           </div>
 
           <div class="m3-tint-section">
             <div class="slider-label-row" style="margin-bottom:8px;">
-              <span class="m3-tint-label">Surface Tonal Tint</span>
-              <span id="m3-tint-desc" class="m3-tint-hint">Balanced Material You wash</span>
+              <span class="m3-tint-label">Surface Tint</span>
+              <span id="m3-tint-desc" class="m3-tint-hint">Balanced tint</span>
             </div>
-            <div class="m3-tint-segmented" role="radiogroup" aria-label="Surface Tonal Tint">
+            <div class="m3-tint-segmented" role="radiogroup" aria-label="Surface Tint">
               <button class="m3-tint-btn" data-tint-level="subtle" type="button">Subtle</button>
               <button class="m3-tint-btn active" data-tint-level="balanced" type="button">Balanced</button>
               <button class="m3-tint-btn" data-tint-level="expressive" type="button">Expressive</button>
             </div>
           </div>
 
-          <h3 class="settings-subhead" style="margin-top:20px;">Atmospheric Gradient Presets</h3>
+          <h3 class="settings-subhead" style="margin-top:20px;">Presets</h3>
           <div class="theme-grid" style="margin-bottom:22px;">
             <button class="theme-card" data-theme-choice="midnight_blurple" type="button">
               <div class="theme-swatch swatch-midnight-blurple">
                 <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
               </div>
-              <div class="theme-meta"><strong>Midnight Indigo</strong><span>Deep twilight &amp; soft violet wash</span></div>
+              <div class="theme-meta"><strong>Midnight Indigo</strong><span>Twilight violet</span></div>
             </button>
             <button class="theme-card" data-theme-choice="crimson" type="button">
               <div class="theme-swatch swatch-crimson">
                 <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
               </div>
-              <div class="theme-meta"><strong>Crimson Velvet</strong><span>Warm ruby &amp; deep ember tint</span></div>
+              <div class="theme-meta"><strong>Crimson Velvet</strong><span>Warm ruby</span></div>
             </button>
             <button class="theme-card" data-theme-choice="mint" type="button">
               <div class="theme-swatch swatch-mint">
                 <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
               </div>
-              <div class="theme-meta"><strong>Emerald Sage</strong><span>Fresh botanical jade tonal wash</span></div>
+              <div class="theme-meta"><strong>Emerald Sage</strong><span>Botanical jade</span></div>
             </button>
             <button class="theme-card" data-theme-choice="sunset" type="button">
               <div class="theme-swatch swatch-sunset">
                 <span class="sw-rail"></span><span class="sw-side"></span><span class="sw-main"></span>
               </div>
-              <div class="theme-meta"><strong>Terracotta Dusk</strong><span>Warm clay &amp; amber twilight</span></div>
+              <div class="theme-meta"><strong>Terracotta Dusk</strong><span>Warm clay</span></div>
             </button>
           </div>
 
           <div class="admin-section-sep"></div>
 
-          <h3 class="settings-subhead">Chat Message Display</h3>
+          <h3 class="settings-subhead">Message Display</h3>
           <div class="density-toggle-row">
             <button type="button" class="density-option active" data-density-choice="cozy">
               <strong>Cozy</strong>
-              <span>Modern spacious layout with avatars</span>
+              <span>Spacious with avatars</span>
             </button>
             <button type="button" class="density-option" data-density-choice="compact">
               <strong>Compact</strong>
-              <span>Fit more messages on screen, IRC-style</span>
+              <span>Dense message list</span>
             </button>
           </div>
 
           <div class="form-group" style="margin-top:16px;">
             <div class="slider-label-row">
-              <label for="appearance-font-slider" style="margin:0;">Chat Font Size</label>
+              <label for="appearance-font-slider" style="margin:0;">Font Size</label>
               <strong id="appearance-font-value" class="tabular">15px</strong>
             </div>
             <input id="appearance-font-slider" class="range-slider" type="range" min="12" max="20" step="1" value="15" />
@@ -1913,19 +1951,19 @@
 
           <label class="toggle-card" for="appearance-animate-gifs" style="margin-top:16px;">
             <div class="toggle-card-info">
-              <strong>Always Animate GIF Avatars &amp; Banners</strong>
-              <span>When OFF, animated GIF avatars stay still until you hover or tap them to save iPad battery.</span>
+              <strong>Auto-play GIF avatars</strong>
+              <span>When off, GIFs play on hover.</span>
             </div>
             <input id="appearance-animate-gifs" type="checkbox" class="toggle-switch" checked />
           </label>
 
           <div class="admin-section-sep"></div>
 
-          <h3 class="settings-subhead">Synthesized UI Sound Effects (Web Audio API)</h3>
+          <h3 class="settings-subhead">Sound Effects</h3>
           <label class="toggle-card" for="appearance-ui-sounds">
             <div class="toggle-card-info">
-              <strong>Enable UI &amp; Call Sound Effects</strong>
-              <span>Pure offline Web Audio tones for messages, mentions, voice join/leave, mute/unmute, and soundboard playback.</span>
+              <strong>UI &amp; call sounds</strong>
+              <span>Play chimes for messages, mentions, and calls.</span>
             </div>
             <input id="appearance-ui-sounds" type="checkbox" class="toggle-switch" checked />
           </label>
@@ -1941,17 +1979,17 @@
 
         <!-- Tab 4: NetPyS Network & Demo Mode -->
         <div id="stab-panel-runtime" class="settings-panel hidden">
-          <h2>NetPyS Network &amp; Calling</h2>
+          <h2>Network</h2>
           <div class="runtime-info-box">
-            <div class="runtime-row"><span>Mode</span><strong id="runtime-mode-label">Live LAN Server</strong></div>
-            <div class="runtime-row"><span>Message Storage</span><strong>Per-Conversation Encrypt-then-MAC</strong></div>
-            <div class="runtime-row"><span>File Storage</span><strong>Unlimited Size · Low-CPU SHAKE-256 Encrypted</strong></div>
-            <div class="runtime-row"><span>Audio / Video Engine</span><strong>Direct Wi-Fi P2P WebRTC (0% Server Relay)</strong></div>
-            <div class="runtime-row"><span>File Access</span><strong>Strictly Scoped to Each DM &amp; Channel</strong></div>
+            <div class="runtime-row"><span>Mode</span><strong id="runtime-mode-label">Live Server</strong></div>
+            <div class="runtime-row"><span>Messages</span><strong>Encrypted per chat</strong></div>
+            <div class="runtime-row"><span>Files</span><strong>Encrypted, no size limit</strong></div>
+            <div class="runtime-row"><span>Calls</span><strong>Direct P2P WebRTC</strong></div>
+            <div class="runtime-row"><span>Access</span><strong>Scoped per chat</strong></div>
           </div>
           <div class="runtime-actions">
-            <button id="btn-settings-toggle-demo" class="btn-ghost" type="button">Switch to UI Demo Mode</button>
-            <button id="btn-settings-reset-demo" class="btn-ghost hidden" type="button">Reset Demo State</button>
+            <button id="btn-settings-toggle-demo" class="btn-ghost" type="button">Switch to Demo Mode</button>
+            <button id="btn-settings-reset-demo" class="btn-ghost hidden" type="button">Reset Demo</button>
           </div>
         </div>
       </div>
@@ -1967,8 +2005,8 @@
           <svg width="22" height="22"><use href="#icon-video"/></svg>
         </div>
         <div>
-          <h2 id="call-perm-title">Voice &amp; Video Call Permissions</h2>
-          <p id="call-perm-sub" class="modal-sub" style="margin-bottom:0;">Verify server call authorization and allow microphone &amp; camera access before connecting peer-to-peer.</p>
+          <h2 id="call-perm-title">Call Permissions</h2>
+          <p id="call-perm-sub" class="modal-sub" style="margin-bottom:0;">Allow mic and camera access to join.</p>
         </div>
       </div>
 
@@ -1976,15 +2014,15 @@
       <div id="call-perm-server-card" class="call-perm-card hidden">
         <div class="perm-status-row">
           <div class="perm-status-info">
-            <strong>Server Call Permission</strong>
-            <span id="call-perm-server-desc">Checking server voice &amp; video authorization...</span>
+            <strong>Server Permission</strong>
+            <span id="call-perm-server-desc">Checking permissions...</span>
           </div>
           <span id="call-perm-server-pill" class="perm-pill pending">Checking</span>
         </div>
         <div id="call-perm-server-actions" class="call-perm-inline-actions hidden">
           <button id="btn-request-server-call-perm" class="btn-primary compact" type="button">
             <svg width="15" height="15"><use href="#icon-shield"/></svg>
-            <span>Ask Server Admin / Mod for Call Permission</span>
+            <span>Request Call Access</span>
           </button>
         </div>
       </div>
@@ -1993,8 +2031,8 @@
       <div class="call-perm-card">
         <div class="perm-status-row">
           <div class="perm-status-info">
-            <strong>Microphone &amp; Camera Access</strong>
-            <span id="call-perm-device-desc">Grant browser permission to speak and share video directly over Wi-Fi.</span>
+            <strong>Mic &amp; Camera</strong>
+            <span id="call-perm-device-desc">Allow microphone and camera access.</span>
           </div>
           <div class="perm-pills-group">
             <span id="call-perm-mic-pill" class="perm-pill pending">Mic: Ask</span>
@@ -2072,6 +2110,22 @@
           <button class="btn-ghost" data-close-modal="lightboxModal" type="button">Close</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Message Info / Seen By (WhatsApp-style) -->
+  <div id="seenByModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="seen-by-title">
+    <div class="modal-card seen-by-modal">
+      <button class="modal-x" data-close-modal="seenByModal" type="button" aria-label="Close"><svg width="18" height="18"><use href="#icon-close"/></svg></button>
+      <div class="seen-by-modal-head">
+        <span class="seen-by-head-icon"><svg width="18" height="18"><use href="#icon-check-double"/></svg></span>
+        <div>
+          <h2 id="seen-by-title">Message Info</h2>
+          <p id="seen-by-subtitle" class="seen-by-modal-sub">Read receipts</p>
+        </div>
+      </div>
+      <div id="seen-by-msg-preview" class="seen-by-msg-preview"></div>
+      <div id="seen-by-list" class="seen-by-list"></div>
     </div>
   </div>
 
