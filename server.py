@@ -36,10 +36,19 @@ import time
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, unquote, urlparse
 
+def get_codepad_files_dir():
+    """Finds the 'On My iPad > Python CodePad' folder in the iPadOS sandbox."""
+    candidates = [
+        os.path.expanduser("~/Documents"),
+        os.getcwd()
+    ]
+    for path in candidates:
+        if os.path.isdir(path) and os.access(path, os.R_OK | os.W_OK):
+            return os.path.abspath(path)
+    return os.path.abspath(".")
+
 PORT = 8080
-_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
-if not _SCRIPT_DIR:
-    _SCRIPT_DIR = os.getcwd()
+_SCRIPT_DIR = get_codepad_files_dir()
 
 # BASE_DIR is the folder in which the Main folder is placed.
 # If server.py itself is placed inside Main/, treat its parent as BASE_DIR.
