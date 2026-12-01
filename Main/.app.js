@@ -2224,50 +2224,12 @@
       { id: 854, server_id: 101, name: "Retro Coin", emoji: "🪙", url: makeOfflineWav([[987.77, 0.07], [1318.51, 0.24]], "sq") },
     ];
 
-    // Prepackaged 2026 Viral Memes & Reaction GIFs default pack (real local photographic meme assets)
-    const defaultRealViralPack = [
-      { id: 901, title: "Absolute Cinema", category: "reactions", is_pack_2026: true, tags: ["viral", "2026", "cinema", "peak", "masterpiece", "reaction", "memes"], url: "/src/assets/images/meme_absolute_cinema_1795755025929.jpg", uploader_name: "2026 Viral Pack", favorited: true },
-      { id: 902, title: "Aura Farming (+10,000)", category: "reactions", is_pack_2026: true, tags: ["viral", "2026", "aura", "farming", "cool", "win", "reaction"], url: "/src/assets/images/meme_aura_farming_1795755028861.jpg", uploader_name: "2026 Viral Pack", favorited: true },
-      { id: 903, title: "Bro We Are Cooked", category: "memes", is_pack_2026: true, tags: ["viral", "2026", "cooked", "doomed", "gg", "memes", "reaction"], url: "/src/assets/images/meme_we_are_cooked_1795755030073.jpg", uploader_name: "2026 Viral Pack", favorited: true },
-      { id: 904, title: "Let Him Cook", category: "memes", is_pack_2026: true, tags: ["viral", "2026", "cook", "chef", "genius", "memes"], url: "/src/assets/images/meme_let_him_cook_1795755030269.jpg", uploader_name: "2026 Viral Pack", favorited: false },
-      { id: 905, title: "Just a Chill Guy", category: "memes", is_pack_2026: true, tags: ["viral", "2026", "chill", "guy", "unbothered", "memes"], url: "/src/assets/images/meme_chill_guy_1795755031045.jpg", uploader_name: "2026 Viral Pack", favorited: true },
-      { id: 906, title: "Locked In", category: "reactions", is_pack_2026: true, tags: ["viral", "2026", "locked", "focus", "gaming", "clutch", "reaction"], url: "/src/assets/images/meme_locked_in_1795755031728.jpg", uploader_name: "2026 Viral Pack", favorited: false },
-      { id: 907, title: "Bombastic Side Eye", category: "reactions", is_pack_2026: true, tags: ["viral", "2026", "side eye", "sus", "suspicious", "judge", "reaction"], url: "/src/assets/images/meme_side_eye_1795755033135.jpg", uploader_name: "2026 Viral Pack", favorited: false },
-      { id: 908, title: "This Is Fine", category: "memes", is_pack_2026: true, tags: ["viral", "2026", "fine", "fire", "chaos", "monday", "memes"], url: "/src/assets/images/meme_this_is_fine_1795755035570.jpg", uploader_name: "2026 Viral Pack", favorited: false },
-    ];
-    state.gifVault = defaultRealViralPack.slice();
+    state.gifVault = [];
     state.gifVaultLoaded = true;
-    state.favoriteGifIds = new Set(defaultRealViralPack.filter((g) => g.favorited).map((g) => g.id));
-    state.favoriteGifUrls = new Set(defaultRealViralPack.filter((g) => g.favorited).map((g) => g.url));
+    state.favoriteGifIds = new Set();
+    state.favoriteGifUrls = new Set();
 
-    // Sync any extra prepackaged entries from /.viral_memes_2026.json if present
-    fetch("/.viral_memes_2026.json", { cache: "no-cache" })
-      .then((r) => (r.ok ? r.json() : fetch("/viral_memes_2026.json", { cache: "no-cache" }).then((r2) => (r2.ok ? r2.json() : null))))
-      .then((pack) => {
-        if (!Array.isArray(pack) || pack.length === 0 || !state.demoMode) return;
-        const userUploaded = state.gifVault.filter((g) => !g.is_pack_2026);
-        const mapped = pack
-          .filter((item) => item && typeof item.src_asset === "string" && item.src_asset.startsWith("/src/assets/"))
-          .map((item) => ({
-            id: Number(item.id),
-            title: String(item.title || "2026 Viral Meme"),
-            category: String(item.category || "memes"),
-            tags: Array.isArray(item.tags) ? item.tags : [],
-            tags_raw: Array.isArray(item.tags) ? item.tags.join(", ") : String(item.tags || ""),
-            url: item.src_asset,
-            uploader_name: "2026 Viral Pack",
-            favorited: Boolean(item.favorited_default),
-            is_pack_2026: true,
-          }));
-        if (mapped.length === 0) return;
-        state.gifVault = [...userUploaded, ...mapped];
-        state.favoriteGifIds = new Set(mapped.filter((g) => g.favorited).map((g) => g.id));
-        state.favoriteGifUrls = new Set(mapped.filter((g) => g.favorited).map((g) => g.url));
-        renderGifVaultGrid();
-      })
-      .catch(() => {});
-
-    // Add a demo audio clip & meme message in #general (channel 202)
+    // Add demo messages in #general (channel 202)
     if (demoStore.messagesByChannel[202]) {
       demoStore.messagesByChannel[202].push(
         {
@@ -2285,7 +2247,6 @@
           id: 5013, channel_id: 202, user_id: devon.id, display_name: devon.display_name, username: devon.username,
           discriminator: devon.discriminator, avatar_color: devon.avatar_color, created_at: now - 95,
           content: "That build went through clean",
-          gif_url: state.gifVault[0].url,
           reactions: [], poll: null, reply_preview: null, attachment: null,
         },
         {
@@ -7138,20 +7099,21 @@
       const isFav = state.favoriteGifIds.has(Number(g.id)) || Boolean(g.favorited);
       const tagText = Array.isArray(g.tags) ? g.tags.join(" ") : String(g.tags || "");
       const lowerTags = `${tagText} ${g.tags_raw || ""}`.toLowerCase();
-      const isPack = Boolean(g.is_pack_2026 || String(g.url || "").includes("viral_2026_") || lowerTags.includes("2026"));
 
       if (state.gifFilter === "favorites" && !isFav) return false;
-      if (state.gifFilter === "viral2026" && !isPack) return false;
-      if (state.gifFilter === "memes" && g.category !== "memes" && !lowerTags.includes("meme")) return false;
-      if (state.gifFilter === "reactions" && g.category !== "reactions" && !lowerTags.includes("reaction")) return false;
       if (!q) return true;
       return `${g.title || ""} ${lowerTags} ${g.uploader_name || ""}`.toLowerCase().includes(q);
     });
 
     if (filtered.length === 0) {
+      const emptyMsg = state.gifFilter === "favorites"
+        ? "No favorite GIFs yet. Click the star on any GIF to save it."
+        : q
+          ? "No GIFs match your search."
+          : "No GIFs yet. Click Upload to add one.";
       grid.innerHTML = `
         <div class="empty-state" style="grid-column:1/-1;padding:28px 12px;">
-          <p>${state.gifFilter === "favorites" ? "No favorite GIFs yet. Click the star on any GIF in chat or the vault!" : "No GIFs match your search. Click Upload to add one!"}</p>
+          <p>${emptyMsg}</p>
         </div>
       `;
       return;
@@ -7160,12 +7122,10 @@
     grid.innerHTML = filtered.map((g) => {
       const isFav = state.favoriteGifIds.has(Number(g.id)) || Boolean(g.favorited);
       const tagDisplay = Array.isArray(g.tags) ? g.tags.join(", ") : String(g.tags || "");
-      const isPack = Boolean(g.is_pack_2026 || String(g.url || "").includes("viral_2026_") || String(g.url || "").includes("/src/assets/images/meme_"));
       const canDel = Boolean(state.user && (Number(g.uploader_id) === Number(state.user.id) || isAdminUser || state.demoMode));
       return `
         <div class="gif-card" data-send-gif-url="${escapeAttr(g.url)}" title="${escapeAttr(g.title || "GIF")}${tagDisplay ? ` (${escapeAttr(tagDisplay)})` : ""}">
           <img src="${escapeAttr(g.url)}" alt="${escapeAttr(g.title || "GIF")}" decoding="async" referrerpolicy="no-referrer" />
-          ${isPack ? `<span class="gif-pack-badge">2026</span>` : ""}
           <div class="gif-card-caption">${escapeHtml(g.title || "LAN GIF")}</div>
           <div class="gif-card-controls">
             ${canDel ? `

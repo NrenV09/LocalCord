@@ -23,8 +23,6 @@ export default defineConfig(() => {
               '/.style.css': { file: '.style.css', type: 'text/css; charset=utf-8' },
               '/app.js': { file: '.app.js', type: 'application/javascript; charset=utf-8' },
               '/.app.js': { file: '.app.js', type: 'application/javascript; charset=utf-8' },
-              '/viral_memes_2026.json': { file: '.viral_memes_2026.json', type: 'application/json; charset=utf-8' },
-              '/.viral_memes_2026.json': { file: '.viral_memes_2026.json', type: 'application/json; charset=utf-8' },
             };
             const hit = assetMap[urlPath];
             if (!hit) {
@@ -63,7 +61,6 @@ export default defineConfig(() => {
           for (const [hiddenName, publicName] of [
             ['.style.css', 'style.css'],
             ['.app.js', 'app.js'],
-            ['.viral_memes_2026.json', 'viral_memes_2026.json'],
           ]) {
             const srcFile = path.join(mainDir, hiddenName);
             if (fs.existsSync(distDir) && fs.existsSync(srcFile)) {

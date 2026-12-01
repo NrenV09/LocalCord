@@ -31,6 +31,7 @@ import sqlite3
 import ssl
 import struct
 import subprocess
+import sys
 import threading
 import time
 from http.cookies import SimpleCookie
@@ -69,7 +70,6 @@ ATTACH_DIR = os.path.join(MAIN_DIR, ".channel_attachments")
 UPLOADS_DIR = os.path.join(MAIN_DIR, ".uploads")
 CERT_PATH = os.path.join(MAIN_DIR, ".localcord_cert.pem")
 TLS_KEY_PATH = os.path.join(MAIN_DIR, ".localcord_key.pem")
-VIRAL_MEMES_PACK_PATH = os.path.join(MAIN_DIR, ".viral_memes_2026.json")
 
 UPLOAD_SUBDIRS = {
     "avatars": os.path.join(UPLOADS_DIR, ".avatars"),
@@ -97,16 +97,29 @@ DEFAULT_ROLE_STYLES = {
 
 def _migrate_to_hidden_storage():
     """Silently migrates legacy root or non-dot Localcord data files/folders into Main/ with leading dots."""
+    db_candidates = [
+        os.path.join(BASE_DIR, ".localcord.db"),
+        os.path.join(BASE_DIR, "localcord.db"),
+        os.path.join(MAIN_DIR, "localcord.db"),
+    ]
+    for old_db in db_candidates:
+        if os.path.abspath(old_db) == os.path.abspath(DB_PATH):
+            continue
+        if os.path.isfile(old_db) and os.path.getsize(old_db) > 0 and not os.path.exists(DB_PATH):
+            for suffix in ("", "-wal", "-shm"):
+                src = old_db + suffix
+                dst = DB_PATH + suffix
+                if os.path.exists(src) and not os.path.exists(dst):
+                    try:
+                        os.replace(src, dst)
+                    except OSError:
+                        try:
+                            shutil.move(src, dst)
+                        except OSError:
+                            pass
+            break
+
     pairs = [
-        (os.path.join(BASE_DIR, ".localcord.db"), DB_PATH),
-        (os.path.join(BASE_DIR, ".localcord.db-wal"), DB_PATH + "-wal"),
-        (os.path.join(BASE_DIR, ".localcord.db-shm"), DB_PATH + "-shm"),
-        (os.path.join(BASE_DIR, "localcord.db"), DB_PATH),
-        (os.path.join(BASE_DIR, "localcord.db-wal"), DB_PATH + "-wal"),
-        (os.path.join(BASE_DIR, "localcord.db-shm"), DB_PATH + "-shm"),
-        (os.path.join(MAIN_DIR, "localcord.db"), DB_PATH),
-        (os.path.join(MAIN_DIR, "localcord.db-wal"), DB_PATH + "-wal"),
-        (os.path.join(MAIN_DIR, "localcord.db-shm"), DB_PATH + "-shm"),
         (os.path.join(BASE_DIR, ".localcord_master.key"), KEY_PATH),
         (os.path.join(BASE_DIR, ".channel_attachments"), ATTACH_DIR),
         (os.path.join(BASE_DIR, "channel_attachments"), ATTACH_DIR),
@@ -174,7 +187,7 @@ def _load_or_create_master_key() -> bytes:
 
 MASTER_KEY = _load_or_create_master_key()
 
-DB_WRITE_LOCK = threading.Lock()
+DB_WRITE_LOCK = threading.RLock()
 SSE_CLIENTS = {}  # user_id -> set[queue.Queue]
 SSE_LOCK = threading.Lock()
 USER_LAST_SEEN = {}  # user_id -> float timestamp of latest live heartbeat/activity
@@ -670,15 +683,109 @@ def _schedule_pending_deletion(entry: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
-# SQLite Database Initialization (WAL Mode + Schema Migration)
+# SQLite Database Initialization (Safe Journal Mode + Schema Migration)
 # ---------------------------------------------------------------------------
-def get_db():
-    conn = sqlite3.connect(DB_PATH, timeout=30.0, check_same_thread=False)
-    conn.execute("PRAGMA journal_mode=WAL;")
+_PREFERRED_JOURNAL_MODE = None
+_IN_INIT_DB = False
+
+
+def _is_ios_sandbox() -> bool:
+    if sys.platform == "ios":
+        return True
+    home = os.path.expanduser("~")
+    if "/Containers/Data/Application/" in home or "/var/mobile/" in home:
+        return True
+    try:
+        if os.uname().machine.startswith(("iPad", "iPhone", "iPod")):
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _remove_db_sidecars(db_path: str):
+    for suffix in ("-wal", "-shm", "-journal"):
+        sidecar = db_path + suffix
+        if os.path.exists(sidecar):
+            try:
+                os.remove(sidecar)
+            except OSError:
+                pass
+
+
+def _configure_sqlite_conn(conn: sqlite3.Connection, journal_mode: str = None):
+    conn.execute("PRAGMA busy_timeout=30000;")
+    if journal_mode:
+        conn.execute(f"PRAGMA journal_mode={journal_mode};")
     conn.execute("PRAGMA synchronous=NORMAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
+    conn.execute("PRAGMA schema_version;").fetchone()
     conn.row_factory = sqlite3.Row
-    return conn
+
+
+def get_db():
+    global _PREFERRED_JOURNAL_MODE
+    os.makedirs(os.path.dirname(DB_PATH) or MAIN_DIR, exist_ok=True)
+
+    # Clean orphaned WAL/SHM/journal sidecars if the main DB file is missing or 0 bytes
+    if not os.path.exists(DB_PATH) or os.path.getsize(DB_PATH) == 0:
+        _remove_db_sidecars(DB_PATH)
+
+    conn = None
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=30.0, check_same_thread=False)
+        _configure_sqlite_conn(conn)
+        return conn
+    except sqlite3.DatabaseError:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            conn = None
+
+        # First recovery: drop potentially corrupt WAL/SHM sidecars and switch to DELETE mode
+        with DB_WRITE_LOCK:
+            _PREFERRED_JOURNAL_MODE = "DELETE"
+            _remove_db_sidecars(DB_PATH)
+            try:
+                conn = sqlite3.connect(DB_PATH, timeout=30.0, check_same_thread=False)
+                _configure_sqlite_conn(conn, journal_mode="DELETE")
+                return conn
+            except sqlite3.DatabaseError:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                    conn = None
+
+                # Second recovery: DB file itself is uninitialized/malformed; replace cleanly
+                if os.path.exists(DB_PATH):
+                    try:
+                        if os.path.getsize(DB_PATH) > 4096:
+                            os.replace(DB_PATH, f"{DB_PATH}.corrupt.{int(time.time())}")
+                        else:
+                            os.remove(DB_PATH)
+                    except OSError:
+                        try:
+                            os.remove(DB_PATH)
+                        except OSError:
+                            pass
+                _remove_db_sidecars(DB_PATH)
+
+                conn = sqlite3.connect(DB_PATH, timeout=30.0, check_same_thread=False)
+                _configure_sqlite_conn(conn, journal_mode="DELETE")
+
+        if not _IN_INIT_DB:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            init_db()
+            conn = sqlite3.connect(DB_PATH, timeout=30.0, check_same_thread=False)
+            _configure_sqlite_conn(conn)
+        return conn
 
 
 def _ensure_column(cursor, table: str, col: str, ddl: str):
@@ -689,8 +796,45 @@ def _ensure_column(cursor, table: str, col: str, ddl: str):
 
 
 def init_db():
+    global _IN_INIT_DB
+    with DB_WRITE_LOCK:
+        prev_in_init = _IN_INIT_DB
+        _IN_INIT_DB = True
+        try:
+            _init_db_locked()
+        finally:
+            _IN_INIT_DB = prev_in_init
+
+
+def _init_db_locked():
+    global _PREFERRED_JOURNAL_MODE
     with DB_WRITE_LOCK:
         conn = get_db()
+        if _PREFERRED_JOURNAL_MODE is None:
+            if _is_ios_sandbox():
+                _PREFERRED_JOURNAL_MODE = "DELETE"
+            else:
+                try:
+                    mode_row = conn.execute("PRAGMA journal_mode=WAL;").fetchone()
+                    conn.execute("PRAGMA schema_version;").fetchone()
+                    if mode_row and str(mode_row[0]).lower() == "wal":
+                        _PREFERRED_JOURNAL_MODE = "WAL"
+                    else:
+                        _PREFERRED_JOURNAL_MODE = "DELETE"
+                except sqlite3.Error:
+                    _PREFERRED_JOURNAL_MODE = "DELETE"
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                    _remove_db_sidecars(DB_PATH)
+                    conn = sqlite3.connect(DB_PATH, timeout=30.0, check_same_thread=False)
+                    _configure_sqlite_conn(conn, journal_mode="DELETE")
+        elif _PREFERRED_JOURNAL_MODE == "DELETE":
+            try:
+                conn.execute("PRAGMA journal_mode=DELETE;")
+            except sqlite3.Error:
+                pass
         c = conn.cursor()
 
         c.execute("""
@@ -1066,36 +1210,18 @@ def init_db():
 
             conn.commit()
 
-        # Prepackage the default 2026 Viral Memes & Reaction GIFs pack into the offline LAN GIF Vault
-        _seed_default_viral_gifs(c)
+        # Remove any previously bundled viral_2026_* meme/GIF pack entries and files
+        _cleanup_legacy_viral_gifs(c)
         conn.commit()
         conn.close()
 
 
-def _seed_default_viral_gifs(cursor):
-    """Materializes the prepackaged 2026 Viral Memes & Reaction GIFs pack (real photographic assets) into Main/.uploads/.gifs/ and gif_vault once."""
-    if not os.path.isfile(VIRAL_MEMES_PACK_PATH):
-        return
+def _cleanup_legacy_viral_gifs(cursor):
+    """Removes any legacy prepackaged viral_2026_* rows and files from gif_vault and Main/.uploads/.gifs/."""
     gifs_dir = UPLOAD_SUBDIRS["gifs"]
     gifs_real = os.path.realpath(gifs_dir)
-    assets_root = os.path.realpath(os.path.join(BASE_DIR, "src", "assets", "images"))
-    marker_path = os.path.join(gifs_dir, ".pack_2026_v2_real_seeded")
 
-    cursor.execute("SELECT COUNT(*) FROM gif_vault")
-    existing_count = cursor.fetchone()[0]
-    if os.path.isfile(marker_path) and existing_count > 0:
-        return
-
-    try:
-        with open(VIRAL_MEMES_PACK_PATH, "r", encoding="utf-8") as f:
-            pack = json.load(f)
-    except Exception:
-        return
-    if not isinstance(pack, list):
-        return
-
-    # Upgrade cleanly from legacy v1 fabricated SVG pack rows if present
-    cursor.execute("SELECT id, filepath FROM gif_vault WHERE filepath LIKE 'viral_2026_%.svg'")
+    cursor.execute("SELECT id, filepath FROM gif_vault WHERE filepath LIKE 'viral_2026_%'")
     legacy_rows = cursor.fetchall()
     for row in legacy_rows:
         old_fp = os.path.basename(str(row["filepath"] or ""))
@@ -1106,53 +1232,18 @@ def _seed_default_viral_gifs(cursor):
                     os.remove(old_path)
                 except OSError:
                     pass
+        cursor.execute("DELETE FROM gif_favorites WHERE gif_id = ?", (row["id"],))
         cursor.execute("DELETE FROM gif_vault WHERE id = ?", (row["id"],))
 
-    cursor.execute("SELECT filepath FROM gif_vault")
-    existing_files = {r["filepath"] for r in cursor.fetchall()}
-
-    base_ts = time.time()
-    seeded_any = False
-    for idx, item in enumerate(pack):
-        fname = os.path.basename(str(item.get("filepath") or "")).strip()
-        src_rel = str(item.get("src_asset") or "").strip().lstrip("/")
-        if not fname or not src_rel:
-            continue
-        ext = os.path.splitext(fname)[1].lower()
-        if ext not in VALID_GIF_EXTS:
-            continue
-        src_path = os.path.realpath(os.path.join(BASE_DIR, src_rel))
-        if not src_path.startswith(assets_root + os.sep) or not os.path.isfile(src_path):
-            continue
-        dest = os.path.realpath(os.path.join(gifs_dir, fname))
-        if not dest.startswith(gifs_real + os.sep):
-            continue
-        if not os.path.isfile(dest):
-            try:
-                shutil.copy2(src_path, dest)
-            except OSError:
-                continue
-        if fname in existing_files:
-            seeded_any = True
-            continue
-        title = str(item.get("title") or "2026 Viral Meme").strip()[:64]
-        raw_tags = item.get("tags") or []
-        if isinstance(raw_tags, list):
-            tags_str = ", ".join(str(t).strip() for t in raw_tags if str(t).strip())[:200]
-        else:
-            tags_str = str(raw_tags).strip()[:200]
-        cursor.execute("""
-            INSERT INTO gif_vault (title, tags, filepath, uploader_id, created_at)
-            VALUES (?, ?, ?, NULL, ?)
-        """, (title, tags_str, fname, base_ts - (len(pack) - idx)))
-        seeded_any = True
-
-    if seeded_any:
-        try:
-            with open(marker_path, "w", encoding="utf-8") as mf:
-                mf.write("2\n")
-        except OSError:
-            pass
+    if os.path.isdir(gifs_dir):
+        for fn in os.listdir(gifs_dir):
+            if fn.startswith("viral_2026_") or fn.startswith(".pack_2026_") or fn.startswith(".pack_v3_"):
+                target = os.path.realpath(os.path.join(gifs_dir, fn))
+                if target.startswith(gifs_real + os.sep) and os.path.isfile(target):
+                    try:
+                        os.remove(target)
+                    except OSError:
+                        pass
 
 
 init_db()
@@ -4661,7 +4752,6 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 tags = r["tags"] or ""
                 if q_str and (q_str not in title.lower() and q_str not in tags.lower()):
                     continue
-                is_pack_2026 = str(r["filepath"] or "").startswith("viral_2026_")
                 gifs.append({
                     "id": r["id"],
                     "title": title,
@@ -4669,9 +4759,8 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     "tags_raw": tags,
                     "url": f"/uploads/gifs/{r['filepath']}",
                     "uploader_id": r["uploader_id"],
-                    "uploader_name": "2026 Viral Pack" if (is_pack_2026 and not r["uploader_id"]) else (r["uploader_name"] or "LAN User"),
+                    "uploader_name": r["uploader_name"] or "LAN User",
                     "favorited": bool(r["favorited"]),
-                    "is_pack_2026": is_pack_2026,
                     "created_at": r["created_at"],
                 })
             return self.send_json({"gifs": gifs})
