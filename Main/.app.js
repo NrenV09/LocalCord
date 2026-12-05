@@ -802,6 +802,11 @@
     return state.servers.find((s) => Number(s.id) === Number(id)) || null;
   }
 
+  function getActiveServer() {
+    if (state.activeServerId == null) return null;
+    return getServerById(state.activeServerId);
+  }
+
   function canManageServer(srv) {
     if (!srv || !state.user) return false;
     return Number(srv.owner_id) === Number(state.user.id) || srv.my_role === "admin" || srv.my_role === "mod";

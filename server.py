@@ -13,9 +13,11 @@ Features:
 """
 
 import base64
+import datetime
 import hashlib
 import hmac
 import http.server
+import ipaddress
 import json
 import mimetypes
 import os
@@ -70,6 +72,7 @@ ATTACH_DIR = os.path.join(MAIN_DIR, ".channel_attachments")
 UPLOADS_DIR = os.path.join(MAIN_DIR, ".uploads")
 CERT_PATH = os.path.join(MAIN_DIR, ".localcord_cert.pem")
 TLS_KEY_PATH = os.path.join(MAIN_DIR, ".localcord_key.pem")
+CERT_META_PATH = os.path.join(MAIN_DIR, ".localcord_cert_meta.json")
 
 UPLOAD_SUBDIRS = {
     "avatars": os.path.join(UPLOADS_DIR, ".avatars"),
@@ -1452,7 +1455,7 @@ def wipe_all_server_data():
                 shutil.rmtree(legacy_dir, ignore_errors=True)
         for fpath in (
             DB_PATH, DB_PATH + "-wal", DB_PATH + "-shm",
-            KEY_PATH, CERT_PATH, TLS_KEY_PATH,
+            KEY_PATH, CERT_PATH, TLS_KEY_PATH, CERT_META_PATH,
             os.path.join(MAIN_DIR, "localcord.db"),
             os.path.join(MAIN_DIR, "localcord.db-wal"),
             os.path.join(MAIN_DIR, "localcord.db-shm"),
@@ -5094,38 +5097,402 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
         stream_slice(0, file_size)
 
 
+# ---------------------------------------------------------------------------
+# Pure-Python Zero-Dependency ECDSA P-256 X.509 v3 TLS Certificate Generator
+# Works inside iPadOS Python CodePad (Free) with ZERO external packages or CLI
+# ---------------------------------------------------------------------------
+_P256_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+_P256_A = _P256_P - 3
+_P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+_P256_GX = 0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296
+_P256_GY = 0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5
+
+
+def _p256_add(p1, p2):
+    if p1 is None:
+        return p2
+    if p2 is None:
+        return p1
+    x1, y1 = p1
+    x2, y2 = p2
+    if x1 == x2:
+        if (y1 + y2) % _P256_P == 0:
+            return None
+        lam = ((3 * x1 * x1 + _P256_A) * pow((2 * y1) % _P256_P, -1, _P256_P)) % _P256_P
+    else:
+        lam = ((y2 - y1) * pow((x2 - x1) % _P256_P, -1, _P256_P)) % _P256_P
+    x3 = (lam * lam - x1 - x2) % _P256_P
+    y3 = (lam * (x1 - x3) - y1) % _P256_P
+    return (x3, y3)
+
+
+def _p256_mul(k: int, point):
+    res = None
+    addend = point
+    while k > 0:
+        if k & 1:
+            res = _p256_add(res, addend)
+        addend = _p256_add(addend, addend)
+        k >>= 1
+    return res
+
+
+def _der_len(n: int) -> bytes:
+    if n < 0x80:
+        return bytes([n])
+    b = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return bytes([0x80 | len(b)]) + b
+
+
+def _der_tlv(tag: int, val: bytes) -> bytes:
+    return bytes([tag]) + _der_len(len(val)) + val
+
+
+def _der_int(n: int) -> bytes:
+    if n == 0:
+        return b"\x02\x01\x00"
+    b = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    if b[0] & 0x80:
+        b = b"\x00" + b
+    return _der_tlv(0x02, b)
+
+
+def _der_oid(oid_str: str) -> bytes:
+    parts = [int(p) for p in oid_str.split(".")]
+    out = bytearray([40 * parts[0] + parts[1]])
+    for val in parts[2:]:
+        if val == 0:
+            out.append(0)
+            continue
+        chunks = []
+        while val > 0:
+            chunks.append(val & 0x7F)
+            val >>= 7
+        chunks.reverse()
+        for i, ch in enumerate(chunks):
+            out.append(ch | (0x80 if i < len(chunks) - 1 else 0))
+    return _der_tlv(0x06, bytes(out))
+
+
+def _der_seq(*items: bytes) -> bytes:
+    return _der_tlv(0x30, b"".join(items))
+
+
+def _der_set(*items: bytes) -> bytes:
+    return _der_tlv(0x31, b"".join(items))
+
+
+def _der_bit_string(data: bytes, unused_bits: int = 0) -> bytes:
+    return _der_tlv(0x03, bytes([unused_bits]) + data)
+
+
+def _der_octet_string(data: bytes) -> bytes:
+    return _der_tlv(0x04, data)
+
+
+def _der_utf8(text: str) -> bytes:
+    return _der_tlv(0x0C, text.encode("utf-8"))
+
+
+def _der_bool(val: bool) -> bytes:
+    return _der_tlv(0x01, b"\xff" if val else b"\x00")
+
+
+def _der_utc_time(dt: datetime.datetime) -> bytes:
+    return _der_tlv(0x17, dt.strftime("%y%m%d%H%M%SZ").encode("ascii"))
+
+
+def _der_explicit(tag_num: int, inner: bytes) -> bytes:
+    return _der_tlv(0xA0 | tag_num, inner)
+
+
+def _der_implicit_prim(tag_num: int, data: bytes) -> bytes:
+    return _der_tlv(0x80 | tag_num, data)
+
+
+def _pem_encode(label: str, der_bytes: bytes) -> bytes:
+    b64 = base64.b64encode(der_bytes).decode("ascii")
+    lines = [b64[i : i + 64] for i in range(0, len(b64), 64)]
+    pem = f"-----BEGIN {label}-----\n" + "\n".join(lines) + f"\n-----END {label}-----\n"
+    return pem.encode("ascii")
+
+
+def _generate_self_signed_ecdsa_pem(lan_ip: str, valid_days: int = 365):
+    """Generates a browser-compatible X.509 v3 self-signed ECDSA P-256 cert + PKCS#8 private key using Python stdlib only."""
+    d = secrets.randbelow(_P256_N - 1) + 1
+    pub_x, pub_y = _p256_mul(d, (_P256_GX, _P256_GY))
+    pub_bytes = b"\x04" + pub_x.to_bytes(32, "big") + pub_y.to_bytes(32, "big")
+
+    oid_ec_pubkey = _der_oid("1.2.840.10045.2.1")
+    oid_prime256v1 = _der_oid("1.2.840.10045.3.1.7")
+    oid_ecdsa_sha256 = _der_oid("1.2.840.10045.4.3.2")
+
+    # PKCS#8 PrivateKeyInfo wrapping RFC 5915 ECPrivateKey
+    ec_priv_der = _der_seq(
+        _der_int(1),
+        _der_octet_string(d.to_bytes(32, "big")),
+        _der_explicit(1, _der_bit_string(pub_bytes)),
+    )
+    pkcs8_der = _der_seq(
+        _der_int(0),
+        _der_seq(oid_ec_pubkey, oid_prime256v1),
+        _der_octet_string(ec_priv_der),
+    )
+
+    # X.509 v3 TBSCertificate (validity <= 398 days for iOS/Safari/Chrome compliance)
+    serial = secrets.randbits(127) | (1 << 126)
+    sig_alg = _der_seq(oid_ecdsa_sha256)
+
+    cn_val = str(lan_ip or "127.0.0.1").strip() or "127.0.0.1"
+    name_der = _der_seq(
+        _der_set(_der_seq(_der_oid("2.5.4.10"), _der_utf8("Localcord LAN"))),
+        _der_set(_der_seq(_der_oid("2.5.4.3"), _der_utf8(cn_val))),
+    )
+
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
+    not_before = now_utc - datetime.timedelta(days=1)
+    not_after = now_utc + datetime.timedelta(days=min(max(30, valid_days), 390))
+    validity_der = _der_seq(_der_utc_time(not_before), _der_utc_time(not_after))
+
+    spki_der = _der_seq(
+        _der_seq(oid_ec_pubkey, oid_prime256v1),
+        _der_bit_string(pub_bytes),
+    )
+
+    # Subject Alternative Names: LAN IP, loopback 127.0.0.1, DNS localhost, and device hostname
+    san_entries = []
+    seen_ips = set()
+    for ip_text in (cn_val, "127.0.0.1", "::1"):
+        try:
+            ip_obj = ipaddress.ip_address(ip_text)
+            if ip_obj.packed not in seen_ips:
+                seen_ips.add(ip_obj.packed)
+                san_entries.append(_der_implicit_prim(7, ip_obj.packed))
+        except ValueError:
+            pass
+
+    seen_dns = set()
+    dns_candidates = ["localhost"]
+    try:
+        hn = (socket.gethostname() or "").strip()
+        if hn and all(c.isalnum() or c in ".-" for c in hn):
+            dns_candidates.append(hn)
+            if not hn.endswith(".local"):
+                dns_candidates.append(f"{hn}.local")
+    except Exception:
+        pass
+    for dns_name in dns_candidates:
+        low = dns_name.lower()
+        if low not in seen_dns:
+            seen_dns.add(low)
+            san_entries.append(_der_implicit_prim(2, low.encode("ascii")))
+
+    ext_basic_constraints = _der_seq(
+        _der_oid("2.5.29.19"),
+        _der_bool(True),
+        _der_octet_string(_der_seq()),  # cA = FALSE (leaf server cert)
+    )
+    ext_key_usage = _der_seq(
+        _der_oid("2.5.29.15"),
+        _der_bool(True),
+        _der_octet_string(_der_bit_string(b"\x80", unused_bits=7)),  # digitalSignature
+    )
+    ext_eku = _der_seq(
+        _der_oid("2.5.29.37"),
+        _der_octet_string(_der_seq(_der_oid("1.3.6.1.5.5.7.3.1"))),  # id-kp-serverAuth
+    )
+    ext_san = _der_seq(
+        _der_oid("2.5.29.17"),
+        _der_octet_string(_der_seq(*san_entries)),
+    )
+    extensions_der = _der_explicit(3, _der_seq(ext_basic_constraints, ext_key_usage, ext_eku, ext_san))
+
+    tbs_der = _der_seq(
+        _der_explicit(0, _der_int(2)),  # X.509 v3
+        _der_int(serial),
+        sig_alg,
+        name_der,
+        validity_der,
+        name_der,
+        spki_der,
+        extensions_der,
+    )
+
+    # ECDSA-SHA256 signature over TBSCertificate
+    z = int.from_bytes(hashlib.sha256(tbs_der).digest(), "big")
+    while True:
+        k = secrets.randbelow(_P256_N - 1) + 1
+        rx, _ = _p256_mul(k, (_P256_GX, _P256_GY))
+        r = rx % _P256_N
+        if r == 0:
+            continue
+        s = (pow(k, -1, _P256_N) * (z + r * d)) % _P256_N
+        if s == 0:
+            continue
+        if s > _P256_N // 2:
+            s = _P256_N - s
+        break
+
+    sig_der = _der_seq(_der_int(r), _der_int(s))
+    cert_der = _der_seq(tbs_der, sig_alg, _der_bit_string(sig_der))
+
+    return _pem_encode("CERTIFICATE", cert_der), _pem_encode("PRIVATE KEY", pkcs8_der)
+
+
+def _ensure_local_tls_context(lan_ip: str):
+    """Returns a ready ssl.SSLContext using a cached or freshly generated pure-Python TLS cert (no openssl CLI needed)."""
+    cert_path = CERT_PATH
+    key_path = TLS_KEY_PATH
+
+    need_regen = not (os.path.isfile(cert_path) and os.path.isfile(key_path))
+    if not need_regen:
+        try:
+            with open(CERT_META_PATH, "r", encoding="utf-8") as mf:
+                meta = json.load(mf)
+            if meta.get("lan_ip") != lan_ip or (time.time() - float(meta.get("created_at", 0))) > (300 * 86400):
+                need_regen = True
+        except Exception:
+            need_regen = True
+
+    def _build_ctx():
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        if hasattr(ssl, "TLSVersion"):
+            try:
+                ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+            except Exception:
+                pass
+        ctx.load_cert_chain(certfile=cert_path, keyfile=key_path)
+        return ctx
+
+    if not need_regen:
+        try:
+            return _build_ctx()
+        except Exception:
+            need_regen = True
+
+    # Primary path: 100% pure-Python stdlib ECDSA P-256 cert (works on iPadOS Python CodePad Free!)
+    try:
+        cert_pem, key_pem = _generate_self_signed_ecdsa_pem(lan_ip, valid_days=365)
+        with open(key_path, "wb") as kf:
+            kf.write(key_pem)
+        try:
+            os.chmod(key_path, 0o600)
+        except OSError:
+            pass
+        with open(cert_path, "wb") as cf:
+            cf.write(cert_pem)
+        try:
+            with open(CERT_META_PATH, "w", encoding="utf-8") as mf:
+                json.dump({"lan_ip": lan_ip, "created_at": time.time(), "alg": "ecdsa-p256"}, mf)
+        except OSError:
+            pass
+        return _build_ctx()
+    except Exception:
+        pass
+
+    # Fallback path: openssl CLI if available on desktop/Linux systems
+    try:
+        subprocess.run(
+            [
+                "openssl", "req", "-x509", "-newkey", "rsa:2048",
+                "-keyout", key_path, "-out", cert_path,
+                "-days", "365", "-nodes",
+                "-subj", f"/CN={lan_ip}",
+                "-addext", f"subjectAltName=IP:{lan_ip},IP:127.0.0.1,DNS:localhost",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=8,
+        )
+        try:
+            with open(CERT_META_PATH, "w", encoding="utf-8") as mf:
+                json.dump({"lan_ip": lan_ip, "created_at": time.time(), "alg": "rsa-2048"}, mf)
+        except OSError:
+            pass
+        return _build_ctx()
+    except Exception:
+        return None
+
+
 class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    ssl_context = None
+    lan_ip = "127.0.0.1"
+
+    def _redirect_plain_http_to_https(self, raw_sock):
+        """If a browser opens http:// on the HTTPS port, reply with a 307 redirect to https://."""
+        try:
+            raw_sock.settimeout(3.0)
+            req_bytes = raw_sock.recv(4096)
+            if not req_bytes:
+                return
+            header_text = req_bytes.decode("iso-8859-1", errors="replace")
+            lines = header_text.split("\r\n")
+            req_line = lines[0] if lines else ""
+            parts = req_line.split(" ")
+            path = parts[1] if len(parts) >= 2 and parts[1].startswith("/") else "/"
+            host = f"{self.lan_ip}:{PORT}"
+            for line in lines[1:]:
+                if line.lower().startswith("host:"):
+                    cand = line.split(":", 1)[1].strip()
+                    if cand:
+                        host = cand
+                    break
+            target = f"https://{host}{path}"
+            body = f"Redirecting to {target}\n".encode("utf-8")
+            resp = (
+                "HTTP/1.1 307 Temporary Redirect\r\n"
+                f"Location: {target}\r\n"
+                "Content-Type: text/plain; charset=utf-8\r\n"
+                f"Content-Length: {len(body)}\r\n"
+                "Connection: close\r\n\r\n"
+            ).encode("ascii") + body
+            raw_sock.sendall(resp)
+        except Exception:
+            pass
+
+    def process_request_thread(self, request, client_address):
+        if self.ssl_context is None:
+            return super().process_request_thread(request, client_address)
+
+        tls_sock = None
+        try:
+            request.settimeout(5.0)
+            first_byte = b""
+            try:
+                first_byte = request.recv(1, socket.MSG_PEEK)
+            except (AttributeError, OSError):
+                first_byte = b"\x16"
+
+            if not first_byte:
+                self.shutdown_request(request)
+                return
+
+            # TLS ClientHello records always begin with content type 0x16 (Handshake)
+            if first_byte != b"\x16":
+                self._redirect_plain_http_to_https(request)
+                self.shutdown_request(request)
+                return
+
+            tls_sock = self.ssl_context.wrap_socket(request, server_side=True)
+            tls_sock.settimeout(None)
+        except (ssl.SSLError, OSError, EOFError):
+            self.shutdown_request(tls_sock or request)
+            return
+
+        return super().process_request_thread(tls_sock, client_address)
 
 
 def _try_enable_local_tls(httpd, lan_ip: str) -> bool:
-    """Enables local HTTPS if hidden .localcord_cert.pem + .localcord_key.pem exist (or can be generated via openssl) so LAN browsers prompt for mic/camera."""
-    cert_path = CERT_PATH
-    key_path = TLS_KEY_PATH
-    if not (os.path.isfile(cert_path) and os.path.isfile(key_path)):
-        try:
-            subprocess.run(
-                [
-                    "openssl", "req", "-x509", "-newkey", "rsa:2048",
-                    "-keyout", key_path, "-out", cert_path,
-                    "-days", "365", "-nodes",
-                    "-subj", f"/CN={lan_ip}",
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=True,
-                timeout=8,
-            )
-        except Exception:
-            return False
-    try:
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(certfile=cert_path, keyfile=key_path)
-        httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
-        return True
-    except Exception:
+    """Enables local HTTPS using a pure-Python self-signed TLS certificate so LAN browsers allow mic/camera."""
+    ctx = _ensure_local_tls_context(lan_ip)
+    if ctx is None:
         return False
+    httpd.ssl_context = ctx
+    httpd.lan_ip = lan_ip
+    return True
 
 
 def run():
@@ -5137,6 +5504,11 @@ def run():
     print("  Localcord — Offline LAN Server Ready")
     print(f"  Local URL:   {scheme}://127.0.0.1:{PORT}")
     print(f"  Wi-Fi LAN:   {scheme}://{lan_ip}:{PORT}")
+    if use_https:
+        print("  HTTPS TLS:   Enabled (Voice & Video calls ready)")
+        print("  First visit: Tap 'Show Details' -> 'Visit this website'")
+    else:
+        print("  HTTPS TLS:   Disabled (plain HTTP fallback)")
     print("  Files:       Unlimited Size · Low-CPU SHAKE-256 Encrypted")
     print(f"  Base Dir:    {BASE_DIR}")
     print(f"  Main Folder: {MAIN_DIR}")
