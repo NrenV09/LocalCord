@@ -224,15 +224,14 @@
         <path fill="currentColor" d="M4 18h16l1-10-4.8 3.6L12 5 7.8 11.6 3 8l1 10Zm0 2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1H4v1Z"/>
       </symbol>
 
-      <!-- Check -->
+      <!-- Material UI Check (Done) -->
       <symbol id="icon-check" viewBox="0 0 24 24">
-        <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/>
+        <path fill="currentColor" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"/>
       </symbol>
 
-      <!-- Double Check (Read Receipt) -->
+      <!-- Material UI Double Check (DoneAll) -->
       <symbol id="icon-check-double" viewBox="0 0 24 24">
-        <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m1.8 13.2 4.1 4.1 8.8-9.2"/>
-        <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m8.2 13.2 4.1 4.1 9.9-10.3"/>
+        <path fill="currentColor" d="M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z"/>
       </symbol>
 
       <!-- Copy -->
@@ -241,9 +240,9 @@
         <path fill="none" stroke="currentColor" stroke-width="1.9" d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1"/>
       </symbol>
 
-      <!-- Download -->
+      <!-- Material UI Download (FileDownload) -->
       <symbol id="icon-download" viewBox="0 0 24 24">
-        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/>
+        <path fill="currentColor" d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
       </symbol>
 
       <!-- File Document -->
@@ -434,16 +433,16 @@
     </button>
     <div id="auth-card" class="auth-card">
       <div class="auth-brand">
-        <div class="auth-brand-icon">
+        <button id="auth-brand-logo" class="auth-brand-icon" type="button" aria-label="NetPyS Logo">
           <svg width="28" height="28"><use href="#icon-home"/></svg>
-        </div>
+        </button>
         <h1>NetPyS</h1>
         <p>Local chat, voice, and file sharing</p>
       </div>
 
       <div id="auth-offline-notice" class="auth-offline-notice hidden">
         <svg width="16" height="16"><use href="#icon-sparkle"/></svg>
-        <span>No local server running. Use <strong>Demo Mode</strong> below to preview.</span>
+        <span>Unable to reach local server. Check that your server is running and try again.</span>
       </div>
 
       <div class="auth-tabs" role="tablist">
@@ -545,13 +544,6 @@
 
         <button id="register-submit" type="submit" class="btn-primary">Create Account</button>
       </form>
-
-      <div class="auth-divider"><span>or</span></div>
-
-      <button id="btn-enter-demo" type="button" class="btn-demo-launch">
-        <svg width="16" height="16"><use href="#icon-sparkle"/></svg>
-        <span>Try Demo Mode</span>
-      </button>
     </div>
   </section>
 
@@ -1985,7 +1977,7 @@
             <div class="runtime-row"><span>Access</span><strong>Scoped per chat</strong></div>
           </div>
           <div class="runtime-actions">
-            <button id="btn-settings-toggle-demo" class="btn-ghost" type="button">Switch to Demo Mode</button>
+            <button id="btn-settings-toggle-demo" class="btn-ghost hidden" type="button">Exit Demo</button>
             <button id="btn-settings-reset-demo" class="btn-ghost hidden" type="button">Reset Demo</button>
           </div>
         </div>

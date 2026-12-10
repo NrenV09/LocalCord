@@ -1603,21 +1603,21 @@
   function openUniversalThemeSheet() {
     const sheet = $("universal-theme-sheet");
     if (!sheet) return;
-    sheet.classList.remove("hidden");
+    openFloatingSurface(sheet);
     sheet.classList.add("is-open");
   }
 
   function closeUniversalThemeSheet() {
     const sheet = $("universal-theme-sheet");
-    if (!sheet || sheet.classList.contains("hidden")) return;
+    if (!sheet || sheet.classList.contains("hidden") || sheet.classList.contains("is-closing")) return;
     sheet.classList.remove("is-open");
-    sheet.classList.add("hidden");
+    closeFloatingSurface(sheet, 210);
   }
 
   function toggleUniversalThemeSheet() {
     const sheet = $("universal-theme-sheet");
     if (!sheet) return;
-    if (sheet.classList.contains("hidden")) openUniversalThemeSheet();
+    if (sheet.classList.contains("hidden") || sheet.classList.contains("is-closing")) openUniversalThemeSheet();
     else closeUniversalThemeSheet();
   }
 
@@ -2313,32 +2313,157 @@
     updateDemoIndicators();
     renderAll();
     selectHome("friends");
+    triggerPanelTransition($("app-shell"), "m3-workspace-enter");
     showToast("Previewing locally with sample data.", "success", { title: "Demo Mode" });
   }
 
   function updateDemoIndicators() {
     $("demo-mode-strip").classList.toggle("hidden", !state.demoMode || state.demoBannerDismissed);
     $("runtime-mode-label").textContent = state.demoMode ? "Demo Mode" : "Live Server";
-    $("btn-settings-toggle-demo").textContent = state.demoMode ? "Exit Demo" : "Switch to Demo Mode";
+    const toggleBtn = $("btn-settings-toggle-demo");
+    if (toggleBtn) {
+      toggleBtn.textContent = "Exit Demo";
+      toggleBtn.classList.toggle("hidden", !state.demoMode);
+    }
     $("btn-settings-reset-demo").classList.toggle("hidden", !state.demoMode);
+  }
+
+  // =========================================================================
+  // GOOGLE MATERIAL UI (M3) TOUCH RIPPLE ENGINE (<TouchRipple>)
+  // =========================================================================
+  const M3_RIPPLE_SELECTOR = [
+    ".btn-primary",
+    ".btn-ghost",
+    ".btn-danger",
+    ".btn-green",
+    "#auth-brand-logo",
+    ".demo-strip-btn",
+    ".msg-att-dl-btn",
+    ".msg-att-del-btn",
+    ".msg-receipt",
+    ".msg-seen-by-row",
+    ".reaction-btn",
+    ".reaction-pill",
+    ".poll-opt",
+    ".poll-option-btn",
+    ".guild-btn",
+    ".channel-row",
+    ".dm-row",
+    ".member-row",
+    ".friend-row",
+    ".server-dropdown-item",
+    ".dropdown-item",
+    ".palette-item",
+    ".settings-tab",
+    ".friends-tab",
+    ".modal-tab",
+    ".auth-tab",
+    ".full-prof-tab",
+    ".expr-tab-btn",
+    ".gif-filter-btn",
+    ".header-icon-btn",
+    ".dock-icon-btn",
+    ".mobile-nav-btn",
+    ".composer-icon-btn",
+    ".composer-send-btn",
+    ".toolbar-btn",
+    ".rtc-ctrl-btn",
+    ".modal-x",
+    ".round-action-btn",
+    ".uts-qs-tile",
+    ".uts-style-pill",
+    ".uts-action-pill",
+    ".m3-style-btn",
+    ".m3-seed-btn",
+    ".m3-mode-btn",
+    ".m3-tint-btn",
+    ".theme-card",
+    ".density-option",
+    ".ctype-option",
+    ".deco-pick-card",
+    ".decoration-choice-btn",
+    ".effect-pick-btn",
+    ".effect-choice-btn",
+    ".badge-toggle-btn",
+    ".badge-choice-btn",
+    ".toast-action-btn",
+    ".toast-close-btn",
+    ".user-dock-profile",
+    ".sidebar-header",
+  ].join(", ");
+
+  function initMaterialRippleEngine() {
+    document.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const host = e.target.closest(M3_RIPPLE_SELECTOR);
+        if (!host || host.disabled || host.getAttribute("aria-disabled") === "true") return;
+
+        const rect = host.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        host.classList.add("m3-ripple-host");
+        let surface = host.querySelector(":scope > .m3-ripple-surface");
+        if (!surface) {
+          surface = document.createElement("span");
+          surface.className = "m3-ripple-surface";
+          surface.setAttribute("aria-hidden", "true");
+          host.appendChild(surface);
+        }
+
+        const localX = e.clientX - rect.left;
+        const localY = e.clientY - rect.top;
+        const maxDx = Math.max(localX, rect.width - localX);
+        const maxDy = Math.max(localY, rect.height - localY);
+        const diameter = Math.ceil(Math.hypot(maxDx, maxDy) * 2.08);
+
+        const wave = document.createElement("span");
+        wave.className = "m3-ripple-wave";
+        wave.style.width = `${diameter}px`;
+        wave.style.height = `${diameter}px`;
+        wave.style.left = `${localX}px`;
+        wave.style.top = `${localY}px`;
+        surface.appendChild(wave);
+
+        const startedAt = performance.now();
+        let dismissed = false;
+        const dismissWave = () => {
+          if (dismissed) return;
+          dismissed = true;
+          const elapsed = performance.now() - startedAt;
+          const holdDelay = Math.max(0, 175 - elapsed);
+          setTimeout(() => {
+            wave.classList.add("is-fading");
+            setTimeout(() => {
+              wave.remove();
+              if (surface && surface.childElementCount === 0) {
+                surface.remove();
+              }
+            }, 340);
+          }, holdDelay);
+        };
+
+        host.addEventListener("pointerup", dismissWave, { once: true });
+        host.addEventListener("pointercancel", dismissWave, { once: true });
+        host.addEventListener("pointerleave", dismissWave, { once: true });
+      },
+      { passive: true }
+    );
   }
 
   // =========================================================================
   // BOOTSTRAP & SSE (LIVE LAN MODE)
   // =========================================================================
   async function boot() {
+    initMaterialRippleEngine();
     initMaterialYouPicker();
     applyAllPreferences({}, false);
     initColorSwatches();
     initCosmeticPickers();
     renderEmojiGrid("");
     bindEvents();
-
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("demo") === "1" || window.location.protocol === "file:") {
-      enterDemoMode();
-      return;
-    }
 
     try {
       const res = await fetch("/api/me", { credentials: "same-origin" });
@@ -2356,16 +2481,27 @@
       }
       showAuthScreen(false);
     } catch (_) {
-      // Static preview or opened directly without server.py -> launch seamless offline UI demo
-      enterDemoMode();
+      showAuthScreen(true);
+    }
+  }
+
+  let authLogoClickCount = 0;
+  let authLogoClickTimer = null;
+  function resetAuthLogoClicks() {
+    authLogoClickCount = 0;
+    if (authLogoClickTimer) {
+      clearTimeout(authLogoClickTimer);
+      authLogoClickTimer = null;
     }
   }
 
   function showAuthScreen(offlineHint = false) {
     leaveRtcCall(true);
     stopPresenceHeartbeat();
+    resetAuthLogoClicks();
     $("app-shell").classList.add("hidden");
     $("auth-screen").classList.remove("hidden");
+    triggerPanelTransition($("auth-card"), "m3-workspace-enter");
     $("auth-offline-notice").classList.toggle("hidden", !offlineHint);
     setAuthTab("login");
   }
@@ -2381,6 +2517,7 @@
     $("auth-card").classList.toggle("is-register", isReg);
     $("login-error").classList.add("hidden");
     $("register-error").classList.add("hidden");
+    triggerPanelTransition(isReg ? $("register-form") : $("login-form"), "m3-shared-axis-in");
   }
 
   async function loadLiveWorkspace() {
@@ -2407,6 +2544,7 @@
 
     $("auth-screen").classList.add("hidden");
     $("app-shell").classList.remove("hidden");
+    triggerPanelTransition($("app-shell"), "m3-workspace-enter");
     updateDemoIndicators();
     renderAll();
 
@@ -3274,8 +3412,7 @@
   async function selectServer(serverId) {
     const switchedServer = Number(state.activeServerId) !== Number(serverId);
     state.activeServerId = Number(serverId);
-    $("server-dropdown").classList.add("hidden");
-    $("sidebar-header").classList.remove("menu-open");
+    closeFloatingSurface("server-dropdown");
     setStageView("chat");
     if (switchedServer) {
       triggerPanelTransition($("sidebar-scroller"), "sidebar-transition-in");
@@ -3297,7 +3434,7 @@
   function selectHome(sub = "friends") {
     const wasInServer = state.activeServerId !== null;
     state.activeServerId = null;
-    $("server-dropdown").classList.add("hidden");
+    closeFloatingSurface("server-dropdown");
     setStageView(sub);
     if (wasInServer) {
       triggerPanelTransition($("sidebar-scroller"), "sidebar-transition-in");
@@ -3533,7 +3670,7 @@
         ? (isSeen ? `Seen ${formatSeenTimestamp(msgReaders[0].read_at)}` : "Sent")
         : (isSeen ? `Seen by ${msgReaders.length} — click for info` : "Sent — click for info");
       const receiptHtml = isMine
-        ? `<button type="button" class="msg-receipt ${isSeen ? "is-seen" : "is-sent"} ${grouped ? "is-grouped-receipt" : ""}" data-seen-msg-id="${msg.id}" title="${escapeAttr(receiptTitle)}" aria-label="${escapeAttr(receiptTitle)}"><svg width="14" height="14"><use href="${isSeen ? "#icon-check-double" : "#icon-check"}"/></svg></button>`
+        ? `<button type="button" class="msg-receipt ${isSeen ? "is-seen" : "is-sent"} ${grouped ? "is-grouped-receipt" : ""}" data-seen-msg-id="${msg.id}" title="${escapeAttr(receiptTitle)}" aria-label="${escapeAttr(receiptTitle)}"><svg width="15" height="15"><use href="${isSeen ? "#icon-check-double" : "#icon-check"}"/></svg></button>`
         : "";
 
       let rowClass = "msg-row";
@@ -3718,7 +3855,7 @@
 
     const dlBtn = `
       <a class="msg-att-dl-btn" href="${dlUrl}" download="${escapeAttr(att.filename)}" title="Download ${escapeAttr(att.filename)}">
-        <svg width="14" height="14"><use href="#icon-download"/></svg>
+        <svg width="17" height="17"><use href="#icon-download"/></svg>
         <span>Download</span>
       </a>
     `;
@@ -4243,7 +4380,7 @@
             </div>
             <div class="channel-file-actions">
               <a class="msg-att-dl-btn" href="${safeDl}" download="${escapeAttr(f.filename)}">
-                <svg width="14" height="14"><use href="#icon-download"/></svg>
+                <svg width="17" height="17"><use href="#icon-download"/></svg>
                 <span>Download</span>
               </a>
               ${canDel ? `
@@ -4401,7 +4538,7 @@
     errEl.classList.add("hidden");
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      errEl.textContent = "This browser blocked mic/camera on plain HTTP LAN. Open via HTTPS (or localhost) for full mic/camera, or join in Listen-Only mode.";
+      errEl.textContent = "This browser blocked mic/camera access. Open via HTTPS (or localhost) for full mic/camera, or join in Listen-Only mode.";
       errEl.classList.remove("hidden");
       return null;
     }
@@ -5408,7 +5545,7 @@
     hydratePopoutCard(u);
 
     const pop = $("user-popout");
-    pop.classList.remove("hidden");
+    openFloatingSurface(pop);
     const rect = anchorEl.getBoundingClientRect();
     const popW = Math.min(340, window.innerWidth - 24);
     const popH = Math.min(pop.offsetHeight || 480, window.innerHeight - 24);
@@ -5440,8 +5577,11 @@
 
   function setFullProfileTab(tab) {
     document.querySelectorAll("[data-fptab]").forEach((b) => b.classList.toggle("active", b.dataset.fptab === tab));
-    $("full-prof-panel-info").classList.toggle("hidden", tab !== "info");
-    $("full-prof-panel-mutual").classList.toggle("hidden", tab !== "mutual");
+    const infoPanel = $("full-prof-panel-info");
+    const mutualPanel = $("full-prof-panel-mutual");
+    infoPanel.classList.toggle("hidden", tab !== "info");
+    mutualPanel.classList.toggle("hidden", tab !== "mutual");
+    triggerPanelTransition(tab === "info" ? infoPanel : mutualPanel, "m3-shared-axis-in");
   }
 
   function hydrateFullProfileModal(profile, mutualServers = []) {
@@ -5565,7 +5705,7 @@
   async function openFullProfileModal(userId) {
     const u = getUserById(userId);
     if (!u) return;
-    $("user-popout").classList.add("hidden");
+    closeFloatingSurface("user-popout");
     state.fullProfileUserId = Number(userId);
     setFullProfileTab("info");
 
@@ -5607,7 +5747,7 @@
   async function sendQuickPopoutMessage(targetUid, content) {
     const text = String(content || "").trim();
     if (!text) return;
-    $("user-popout").classList.add("hidden");
+    closeFloatingSurface("user-popout");
     await openDirectMessage(targetUid, false);
     if (!state.activeChannelId) return;
     if (state.demoMode) {
@@ -5969,7 +6109,10 @@
   function setServerSettingsTab(tab) {
     document.querySelectorAll("[data-srvtab]").forEach((b) => b.classList.toggle("active", b.dataset.srvtab === tab));
     ["access", "branding", "media", "add-users", "requests", "members"].forEach((t) => {
-      $(`srv-panel-${t}`).classList.toggle("hidden", t !== tab);
+      const panel = $(`srv-panel-${t}`);
+      if (!panel) return;
+      panel.classList.toggle("hidden", t !== tab);
+      if (t === tab) triggerPanelTransition(panel, "m3-shared-axis-in");
     });
     if (tab === "media") {
       const srv = getServerById(state.activeServerId);
@@ -6206,7 +6349,7 @@
   }
 
   // =========================================================================
-  // MODALS, SWATCHES, EMOJI PICKER & DRAWERS
+  // MODALS, FLOATING SURFACES, SWATCHES, EMOJI PICKER & DRAWERS
   // =========================================================================
   const modalCloseTimers = new Map();
   function openModal(id) {
@@ -6227,8 +6370,39 @@
       el.classList.add("hidden");
       el.classList.remove("is-closing");
       modalCloseTimers.delete(id);
-    }, 280);
+    }, 240);
     modalCloseTimers.set(id, t);
+  }
+
+  const floatingCloseTimers = new Map();
+  function openFloatingSurface(idOrEl) {
+    const el = typeof idOrEl === "string" ? $(idOrEl) : idOrEl;
+    if (!el) return;
+    const key = el.id || el;
+    const pending = floatingCloseTimers.get(key);
+    if (pending) {
+      clearTimeout(pending);
+      floatingCloseTimers.delete(key);
+    }
+    el.classList.remove("is-closing", "hidden");
+    if (el.id === "server-dropdown") {
+      $("sidebar-header")?.classList.add("menu-open");
+    }
+  }
+  function closeFloatingSurface(idOrEl, duration = 190) {
+    const el = typeof idOrEl === "string" ? $(idOrEl) : idOrEl;
+    if (!el || el.classList.contains("hidden") || el.classList.contains("is-closing")) return;
+    if (el.id === "server-dropdown") {
+      $("sidebar-header")?.classList.remove("menu-open");
+    }
+    const key = el.id || el;
+    el.classList.add("is-closing");
+    const t = setTimeout(() => {
+      el.classList.add("hidden");
+      el.classList.remove("is-closing");
+      floatingCloseTimers.delete(key);
+    }, duration);
+    floatingCloseTimers.set(key, t);
   }
 
   // =========================================================================
@@ -6570,7 +6744,9 @@
     document.querySelectorAll("[data-stab]").forEach((b) => b.classList.toggle("active", b.dataset.stab === tab));
     ["profile", "server-profiles", "appearance", "runtime"].forEach((p) => {
       const panel = $(`stab-panel-${p}`);
-      if (panel) panel.classList.toggle("hidden", tab !== p);
+      if (!panel) return;
+      panel.classList.toggle("hidden", tab !== p);
+      if (tab === p) triggerPanelTransition(panel, "m3-shared-axis-in");
     });
     if (tab === "server-profiles") renderServerProfilesTab();
   }
@@ -6881,7 +7057,7 @@
 
   async function sendGifMessage(gifUrl) {
     if (!state.activeChannelId || !gifUrl) return;
-    $("emoji-picker").classList.add("hidden");
+    closeFloatingSurface("emoji-picker");
     const replyId = state.replyingTo ? state.replyingTo.id : null;
     cancelReply();
 
@@ -6923,7 +7099,7 @@
 
   async function sendStickerMessage(sticker) {
     if (!state.activeChannelId || !sticker) return;
-    $("emoji-picker").classList.add("hidden");
+    closeFloatingSurface("emoji-picker");
     const replyId = state.replyingTo ? state.replyingTo.id : null;
     cancelReply();
 
@@ -7209,7 +7385,9 @@
     document.querySelectorAll("[data-expr-tab]").forEach((b) => b.classList.toggle("active", b.dataset.exprTab === valid));
     ["emoji", "gif", "sticker", "soundboard"].forEach((t) => {
       const p = $(`expr-panel-${t}`);
-      if (p) p.classList.toggle("hidden", t !== valid);
+      if (!p) return;
+      p.classList.toggle("hidden", t !== valid);
+      if (t === valid) triggerPanelTransition(p, "m3-shared-axis-in");
     });
     if (valid === "emoji") {
       renderEmojiGrid($("emoji-search-input")?.value || "");
@@ -7227,15 +7405,15 @@
 
   function openExpressionPicker(anchorEl, tab = "emoji", target = { type: "composer" }) {
     const picker = $("emoji-picker");
-    const wasOpen = !picker.classList.contains("hidden");
+    const wasOpen = !picker.classList.contains("hidden") && !picker.classList.contains("is-closing");
     const sameTab = state.activePickerTab === tab && state.emojiTarget?.type === target.type && state.emojiTarget?.msgId === target.msgId;
     if (wasOpen && sameTab) {
-      picker.classList.add("hidden");
+      closeFloatingSurface(picker);
       return;
     }
 
     state.emojiTarget = target;
-    picker.classList.remove("hidden");
+    openFloatingSurface(picker);
 
     const isReaction = target?.type === "reaction";
     document.querySelectorAll("[data-expr-tab]").forEach((b) => {
@@ -7264,7 +7442,7 @@
     state.acIndex = 0;
     state.acTokenStart = -1;
     const pop = $("emoji-autocomplete");
-    if (pop) pop.classList.add("hidden");
+    if (pop) closeFloatingSurface(pop, 150);
   }
 
   function renderEmojiAutocomplete() {
@@ -7541,29 +7719,28 @@
         state.demoMode = false;
         await loadLiveWorkspace();
       } catch (err) {
-        // If offline static preview (no Python backend), create the account right in Demo Mode!
-        if (err.message.includes("Failed to fetch") || err.message.includes("HTTP 404") || err.message.includes("HTTP 405") || err.message.includes("HTTP 500")) {
-          enterDemoMode({
-            id: 1,
-            display_name,
-            username,
-            discriminator: String(Math.floor(1000 + Math.random() * 8999)),
-            avatar_color: "#5865F2",
-            banner_color: "#4752C4",
-            status: "online",
-            custom_status: "New on NetPyS",
-            bio: "Created via NetPyS 3-column registration.",
-            created_at: Math.floor(Date.now() / 1000),
-          });
-          return;
-        }
         errEl.textContent = err.message;
         errEl.classList.remove("hidden");
       }
     });
 
-    $("btn-enter-demo").addEventListener("click", () => enterDemoMode());
-    $("btn-demo-auth").addEventListener("click", () => showAuthScreen(true));
+    const authBrandLogo = $("auth-brand-logo");
+    if (authBrandLogo) {
+      authBrandLogo.addEventListener("click", () => {
+        authLogoClickCount += 1;
+        if (authLogoClickTimer) clearTimeout(authLogoClickTimer);
+        authLogoClickTimer = setTimeout(() => {
+          authLogoClickCount = 0;
+          authLogoClickTimer = null;
+        }, 2500);
+        if (authLogoClickCount >= 10) {
+          resetAuthLogoClicks();
+          enterDemoMode();
+        }
+      });
+    }
+
+    $("btn-demo-auth").addEventListener("click", () => showAuthScreen(false));
     $("btn-demo-reset").addEventListener("click", () => enterDemoMode());
     $("btn-demo-dismiss").addEventListener("click", () => {
       state.demoBannerDismissed = true;
@@ -7590,32 +7767,34 @@
     // Sidebar Header & Server Dropdown
     $("sidebar-header").addEventListener("click", () => {
       if (state.activeServerId === null) return;
-      const open = $("server-dropdown").classList.toggle("hidden");
-      $("sidebar-header").classList.toggle("menu-open", !open);
+      const dd = $("server-dropdown");
+      const isOpen = !dd.classList.contains("hidden") && !dd.classList.contains("is-closing");
+      if (isOpen) closeFloatingSurface(dd);
+      else openFloatingSurface(dd);
     });
 
     $("dd-server-settings").addEventListener("click", () => {
-      $("server-dropdown").classList.add("hidden");
+      closeFloatingSurface("server-dropdown");
       openServerSettingsModal("access");
     });
 
     $("dd-server-branding").addEventListener("click", () => {
-      $("server-dropdown").classList.add("hidden");
+      closeFloatingSurface("server-dropdown");
       openServerSettingsModal("branding");
     });
 
     $("dd-server-media").addEventListener("click", () => {
-      $("server-dropdown").classList.add("hidden");
+      closeFloatingSurface("server-dropdown");
       openServerSettingsModal("media");
     });
 
     $("dd-server-profile").addEventListener("click", () => {
-      $("server-dropdown").classList.add("hidden");
+      closeFloatingSurface("server-dropdown");
       openSettings("server-profiles");
     });
 
     $("dd-invite").addEventListener("click", () => {
-      $("server-dropdown").classList.add("hidden");
+      closeFloatingSurface("server-dropdown");
       const srv = getServerById(state.activeServerId);
       if (!srv) return;
       $("invite-code-display").textContent = srv.invite_code || "------";
@@ -7630,12 +7809,12 @@
     });
 
     $("dd-create-channel").addEventListener("click", () => {
-      $("server-dropdown").classList.add("hidden");
+      closeFloatingSurface("server-dropdown");
       openModal("channelModal");
     });
 
     $("dd-leave-server").addEventListener("click", async () => {
-      $("server-dropdown").classList.add("hidden");
+      closeFloatingSurface("server-dropdown");
       const srv = getServerById(state.activeServerId);
       if (!srv) return;
       if (state.demoMode) {
@@ -8086,7 +8265,7 @@
         showUserPopout(Number(popTrigger.dataset.userPopout), popTrigger);
         return;
       }
-      if (!e.target.closest("#user-popout")) $("user-popout").classList.add("hidden");
+      if (!e.target.closest("#user-popout")) closeFloatingSurface("user-popout");
       if (
         !e.target.closest("#emoji-picker") &&
         !e.target.closest("#btn-composer-emoji") &&
@@ -8095,14 +8274,13 @@
         !e.target.closest("#btn-composer-soundboard") &&
         !e.target.closest("#btn-rtc-soundboard")
       ) {
-        $("emoji-picker").classList.add("hidden");
+        closeFloatingSurface("emoji-picker");
       }
       if (!e.target.closest("#emoji-autocomplete") && !e.target.closest("#composer-input")) {
         hideEmojiAutocomplete();
       }
       if (!e.target.closest("#server-dropdown") && !e.target.closest("#sidebar-header")) {
-        $("server-dropdown").classList.add("hidden");
-        $("sidebar-header").classList.remove("menu-open");
+        closeFloatingSurface("server-dropdown");
       }
     });
 
@@ -8111,17 +8289,17 @@
       if (state.popoutUserId) openFullProfileModal(state.popoutUserId);
     });
     $("popout-btn-dm").addEventListener("click", (e) => {
-      $("user-popout").classList.add("hidden");
+      closeFloatingSurface("user-popout");
       openDirectMessage(Number(e.currentTarget.dataset.uid), false);
     });
     $("popout-btn-call").addEventListener("click", (e) => {
-      $("user-popout").classList.add("hidden");
+      closeFloatingSurface("user-popout");
       openDirectMessage(Number(e.currentTarget.dataset.uid), true);
     });
     $("popout-btn-friend").addEventListener("click", async (e) => {
       const uid = Number(e.currentTarget.dataset.uid);
       const label = e.currentTarget.textContent;
-      $("user-popout").classList.add("hidden");
+      closeFloatingSurface("user-popout");
       if (label === "Accept") await acceptFriend(uid);
       else if (label === "Add Friend") await sendFriendRequest({ user_id: uid });
     });
@@ -8247,8 +8425,10 @@
     // Friends Tabs & Actions
     document.querySelectorAll(".friends-tab").forEach((b) => {
       b.addEventListener("click", () => {
+        const changed = state.activeFriendsTab !== b.dataset.ftab;
         state.activeFriendsTab = b.dataset.ftab;
         renderFriendsView();
+        if (changed) triggerPanelTransition($("friends-body"), "m3-shared-axis-in");
       });
     });
     $("friends-body").addEventListener("click", async (e) => {
@@ -8284,12 +8464,14 @@
       $("stab-join").classList.remove("active");
       $("form-create-server").classList.remove("hidden");
       $("form-join-server").classList.add("hidden");
+      triggerPanelTransition($("form-create-server"), "m3-shared-axis-in");
     });
     $("stab-join").addEventListener("click", () => {
       $("stab-join").classList.add("active");
       $("stab-create").classList.remove("active");
       $("form-join-server").classList.remove("hidden");
       $("form-create-server").classList.add("hidden");
+      triggerPanelTransition($("form-join-server"), "m3-shared-axis-in");
     });
     $("form-create-server").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -9388,11 +9570,10 @@
     $("btn-settings-toggle-demo").addEventListener("click", () => {
       closeModal("settingsModal");
       if (state.demoMode) showAuthScreen(false);
-      else enterDemoMode();
     });
     $("btn-settings-reset-demo").addEventListener("click", () => {
       closeModal("settingsModal");
-      enterDemoMode();
+      if (state.demoMode) enterDemoMode();
     });
 
     $("btn-logout").addEventListener("click", async () => {
@@ -9418,7 +9599,7 @@
       const cell = e.target.closest("[data-pick-emoji]");
       if (!cell) return;
       const emoji = cell.dataset.pickEmoji;
-      $("emoji-picker").classList.add("hidden");
+      closeFloatingSurface("emoji-picker");
       if (state.emojiTarget?.type === "composer") {
         composer.value += emoji;
         composer.focus();
@@ -9432,7 +9613,7 @@
       const cell = e.target.closest("[data-pick-custom-emoji]");
       if (!cell) return;
       const code = cell.dataset.pickCustomEmoji;
-      $("emoji-picker").classList.add("hidden");
+      closeFloatingSurface("emoji-picker");
       composer.value += `:${code}: `;
       composer.focus();
       autoGrowComposer();

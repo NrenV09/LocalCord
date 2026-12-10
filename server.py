@@ -16,6 +16,7 @@ import base64
 import datetime
 import hashlib
 import hmac
+import html
 import http.server
 import ipaddress
 import json
@@ -72,6 +73,8 @@ ATTACH_DIR = os.path.join(MAIN_DIR, ".channel_attachments")
 UPLOADS_DIR = os.path.join(MAIN_DIR, ".uploads")
 CERT_PATH = os.path.join(MAIN_DIR, ".localcord_cert.pem")
 TLS_KEY_PATH = os.path.join(MAIN_DIR, ".localcord_key.pem")
+CA_CERT_PATH = os.path.join(MAIN_DIR, ".localcord_ca_cert.pem")
+CA_KEY_PATH = os.path.join(MAIN_DIR, ".localcord_ca_key.pem")
 CERT_META_PATH = os.path.join(MAIN_DIR, ".localcord_cert_meta.json")
 
 UPLOAD_SUBDIRS = {
@@ -541,6 +544,41 @@ def get_lan_ip() -> str:
             return socket.gethostbyname(socket.gethostname())
         except Exception:
             return "127.0.0.1"
+
+
+def get_all_local_ips(primary_ip: str = "") -> list:
+    ips = []
+    seen = set()
+
+    def _add(ip_str: str):
+        s = (ip_str or "").strip().split("%")[0]
+        if not s or s in seen:
+            return
+        try:
+            ipaddress.ip_address(s)
+            seen.add(s)
+            ips.append(s)
+        except ValueError:
+            pass
+
+    _add(primary_ip)
+    _add("127.0.0.1")
+    _add("::1")
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None):
+            _add(info[4][0])
+    except Exception:
+        pass
+    for probe in ("10.255.255.255", "192.168.255.255", "172.31.255.255"):
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.settimeout(0.2)
+            s.connect((probe, 1))
+            _add(s.getsockname()[0])
+            s.close()
+        except Exception:
+            pass
+    return ips
 
 
 def sanitize_filename(name: str) -> str:
@@ -1455,7 +1493,7 @@ def wipe_all_server_data():
                 shutil.rmtree(legacy_dir, ignore_errors=True)
         for fpath in (
             DB_PATH, DB_PATH + "-wal", DB_PATH + "-shm",
-            KEY_PATH, CERT_PATH, TLS_KEY_PATH, CERT_META_PATH,
+            KEY_PATH, CERT_PATH, TLS_KEY_PATH, CA_CERT_PATH, CA_KEY_PATH, CERT_META_PATH,
             os.path.join(MAIN_DIR, "localcord.db"),
             os.path.join(MAIN_DIR, "localcord.db-wal"),
             os.path.join(MAIN_DIR, "localcord.db-shm"),
@@ -1755,6 +1793,25 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             return self.serve_static("style.css", "text/css; charset=utf-8")
         if path in ("/app.js", "/.app.js"):
             return self.serve_static("app.js", "application/javascript; charset=utf-8")
+
+        if path in ("/trust", "/https-setup"):
+            host_hdr = self.headers.get("Host") or f"{get_lan_ip()}:{PORT}"
+            status, headers, body = _build_trust_http_response(path, host_hdr)
+            self.send_response(status)
+            for hk, hv in headers:
+                self.send_header(hk, hv)
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path in ("/netpys-ca.crt", "/localcord-ca.crt", "/api/tls-ca.crt", "/netpys-ca.mobileconfig", "/localcord-ca.mobileconfig", "/api/tls-ca.mobileconfig"):
+            host_hdr = self.headers.get("Host") or f"{get_lan_ip()}:{PORT}"
+            status, headers, body = _build_trust_http_response(path, host_hdr)
+            self.send_response(status)
+            for hk, hv in headers:
+                self.send_header(hk, hv)
+            self.end_headers()
+            self.wfile.write(body)
+            return
 
         if path == "/api/me":
             user = self.get_current_user()
@@ -2878,7 +2935,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             finally:
                 conn.close()
 
-        cookie_hdr = f"session_token={token}; Path=/; HttpOnly; Max-Age=1209600; SameSite=Lax"
+        cookie_hdr = f"session_token={token}; Path=/; HttpOnly; Max-Age=1209600; SameSite=Lax; Secure"
         broadcast_event("presence_update", {
             "user_id": uid,
             "display_name": display_name,
@@ -2908,7 +2965,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                     "wiped": True,
                     "message": "Emergency reset complete: all files, messages, and databases were permanently deleted.",
                 },
-                extra_headers=[("Set-Cookie", "session_token=; Path=/; HttpOnly; Max-Age=0; SameSite=Lax")],
+                extra_headers=[("Set-Cookie", "session_token=; Path=/; HttpOnly; Max-Age=0; SameSite=Lax; Secure")],
             )
 
         conn = get_db()
@@ -2933,7 +2990,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
             finally:
                 conn.close()
 
-        cookie_hdr = f"session_token={token}; Path=/; HttpOnly; Max-Age=1209600; SameSite=Lax"
+        cookie_hdr = f"session_token={token}; Path=/; HttpOnly; Max-Age=1209600; SameSite=Lax; Secure"
         return self.send_json({"success": True, "user": user_obj}, extra_headers=[("Set-Cookie", cookie_hdr)])
 
     def _handle_logout(self):
@@ -2961,7 +3018,7 @@ class LocalcordHandler(http.server.BaseHTTPRequestHandler):
                 pass
         if logged_out_uid is not None:
             force_user_offline(logged_out_uid, close_sse=True)
-        return self.send_json({"success": True}, extra_headers=[("Set-Cookie", "session_token=; Path=/; HttpOnly; Max-Age=0; SameSite=Lax")])
+        return self.send_json({"success": True}, extra_headers=[("Set-Cookie", "session_token=; Path=/; HttpOnly; Max-Age=0; SameSite=Lax; Secure")])
 
     def _handle_presence_ping(self, user):
         eff = touch_user_presence(user["id"], user.get("preferred_status"), broadcast_if_changed=True)
@@ -5217,20 +5274,46 @@ def _pem_encode(label: str, der_bytes: bytes) -> bytes:
     return pem.encode("ascii")
 
 
-def _generate_self_signed_ecdsa_pem(lan_ip: str, valid_days: int = 365):
-    """Generates a browser-compatible X.509 v3 self-signed ECDSA P-256 cert + PKCS#8 private key using Python stdlib only."""
-    d = secrets.randbelow(_P256_N - 1) + 1
-    pub_x, pub_y = _p256_mul(d, (_P256_GX, _P256_GY))
-    pub_bytes = b"\x04" + pub_x.to_bytes(32, "big") + pub_y.to_bytes(32, "big")
+def _pem_to_der(pem_bytes: bytes) -> bytes:
+    lines = []
+    in_body = False
+    for raw_line in pem_bytes.decode("ascii", errors="ignore").splitlines():
+        line = raw_line.strip()
+        if line.startswith("-----BEGIN "):
+            in_body = True
+            continue
+        if line.startswith("-----END "):
+            break
+        if in_body and line:
+            lines.append(line)
+    return base64.b64decode("".join(lines))
 
+
+def _ecdsa_sign_der(priv_d: int, tbs_der: bytes) -> bytes:
+    z = int.from_bytes(hashlib.sha256(tbs_der).digest(), "big")
+    while True:
+        k = secrets.randbelow(_P256_N - 1) + 1
+        rx, _ = _p256_mul(k, (_P256_GX, _P256_GY))
+        r = rx % _P256_N
+        if r == 0:
+            continue
+        s = (pow(k, -1, _P256_N) * (z + r * priv_d)) % _P256_N
+        if s == 0:
+            continue
+        if s > _P256_N // 2:
+            s = _P256_N - s
+        break
+    return _der_seq(_der_int(r), _der_int(s))
+
+
+def _ecdsa_pkcs8_and_pub(priv_d: int):
+    pub_x, pub_y = _p256_mul(priv_d, (_P256_GX, _P256_GY))
+    pub_bytes = b"\x04" + pub_x.to_bytes(32, "big") + pub_y.to_bytes(32, "big")
     oid_ec_pubkey = _der_oid("1.2.840.10045.2.1")
     oid_prime256v1 = _der_oid("1.2.840.10045.3.1.7")
-    oid_ecdsa_sha256 = _der_oid("1.2.840.10045.4.3.2")
-
-    # PKCS#8 PrivateKeyInfo wrapping RFC 5915 ECPrivateKey
     ec_priv_der = _der_seq(
         _der_int(1),
-        _der_octet_string(d.to_bytes(32, "big")),
+        _der_octet_string(priv_d.to_bytes(32, "big")),
         _der_explicit(1, _der_bit_string(pub_bytes)),
     )
     pkcs8_der = _der_seq(
@@ -5238,14 +5321,82 @@ def _generate_self_signed_ecdsa_pem(lan_ip: str, valid_days: int = 365):
         _der_seq(oid_ec_pubkey, oid_prime256v1),
         _der_octet_string(ec_priv_der),
     )
+    spki_der = _der_seq(
+        _der_seq(oid_ec_pubkey, oid_prime256v1),
+        _der_bit_string(pub_bytes),
+    )
+    ski_20 = hashlib.sha1(pub_bytes).digest()
+    return pub_bytes, pkcs8_der, spki_der, ski_20
 
-    # X.509 v3 TBSCertificate (validity <= 398 days for iOS/Safari/Chrome compliance)
-    serial = secrets.randbits(127) | (1 << 126)
+
+def _generate_root_ca_ecdsa_pem(valid_days: int = 3650):
+    """Generates a persistent ECDSA P-256 X.509 v3 Root CA certificate + PKCS#8 key."""
+    ca_d = secrets.randbelow(_P256_N - 1) + 1
+    _, ca_pkcs8_der, ca_spki_der, ca_ski = _ecdsa_pkcs8_and_pub(ca_d)
+
+    oid_ecdsa_sha256 = _der_oid("1.2.840.10045.4.3.2")
     sig_alg = _der_seq(oid_ecdsa_sha256)
+    serial = secrets.randbits(127) | (1 << 126)
 
-    cn_val = str(lan_ip or "127.0.0.1").strip() or "127.0.0.1"
-    name_der = _der_seq(
-        _der_set(_der_seq(_der_oid("2.5.4.10"), _der_utf8("Localcord LAN"))),
+    ca_name_der = _der_seq(
+        _der_set(_der_seq(_der_oid("2.5.4.10"), _der_utf8("NetPyS Local LAN"))),
+        _der_set(_der_seq(_der_oid("2.5.4.3"), _der_utf8("NetPyS Local Root CA"))),
+    )
+
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
+    not_before = now_utc - datetime.timedelta(days=1)
+    not_after = now_utc + datetime.timedelta(days=max(365, min(valid_days, 3650)))
+    validity_der = _der_seq(_der_utc_time(not_before), _der_utc_time(not_after))
+
+    ext_basic_constraints = _der_seq(
+        _der_oid("2.5.29.19"),
+        _der_bool(True),
+        _der_octet_string(_der_seq(_der_bool(True))),  # cA = TRUE
+    )
+    ext_key_usage = _der_seq(
+        _der_oid("2.5.29.15"),
+        _der_bool(True),
+        _der_octet_string(_der_bit_string(b"\x86", unused_bits=1)),  # digitalSignature + keyCertSign + cRLSign
+    )
+    ext_ski = _der_seq(
+        _der_oid("2.5.29.14"),
+        _der_octet_string(_der_octet_string(ca_ski)),
+    )
+    extensions_der = _der_explicit(3, _der_seq(ext_basic_constraints, ext_key_usage, ext_ski))
+
+    tbs_der = _der_seq(
+        _der_explicit(0, _der_int(2)),
+        _der_int(serial),
+        sig_alg,
+        ca_name_der,
+        validity_der,
+        ca_name_der,
+        ca_spki_der,
+        extensions_der,
+    )
+    sig_der = _ecdsa_sign_der(ca_d, tbs_der)
+    ca_cert_der = _der_seq(tbs_der, sig_alg, _der_bit_string(sig_der))
+    return (
+        _pem_encode("CERTIFICATE", ca_cert_der),
+        _pem_encode("PRIVATE KEY", ca_pkcs8_der),
+        ca_d,
+        ca_name_der,
+        ca_ski,
+    )
+
+
+def _generate_ca_signed_leaf_ecdsa_pem(local_ips: list, ca_d: int, ca_name_der: bytes, ca_ski: bytes, valid_days: int = 390):
+    """Issues a browser-compliant X.509 v3 leaf TLS cert signed by the persistent NetPyS Local Root CA."""
+    leaf_d = secrets.randbelow(_P256_N - 1) + 1
+    _, leaf_pkcs8_der, leaf_spki_der, leaf_ski = _ecdsa_pkcs8_and_pub(leaf_d)
+
+    oid_ecdsa_sha256 = _der_oid("1.2.840.10045.4.3.2")
+    sig_alg = _der_seq(oid_ecdsa_sha256)
+    serial = secrets.randbits(127) | (1 << 126)
+
+    cn_val = str((local_ips[0] if local_ips else "") or "127.0.0.1").strip() or "127.0.0.1"
+    leaf_subject_der = _der_seq(
+        _der_set(_der_seq(_der_oid("2.5.4.10"), _der_utf8("NetPyS Local LAN"))),
         _der_set(_der_seq(_der_oid("2.5.4.3"), _der_utf8(cn_val))),
     )
 
@@ -5254,15 +5405,9 @@ def _generate_self_signed_ecdsa_pem(lan_ip: str, valid_days: int = 365):
     not_after = now_utc + datetime.timedelta(days=min(max(30, valid_days), 390))
     validity_der = _der_seq(_der_utc_time(not_before), _der_utc_time(not_after))
 
-    spki_der = _der_seq(
-        _der_seq(oid_ec_pubkey, oid_prime256v1),
-        _der_bit_string(pub_bytes),
-    )
-
-    # Subject Alternative Names: LAN IP, loopback 127.0.0.1, DNS localhost, and device hostname
     san_entries = []
     seen_ips = set()
-    for ip_text in (cn_val, "127.0.0.1", "::1"):
+    for ip_text in list(local_ips or []) + ["127.0.0.1", "::1"]:
         try:
             ip_obj = ipaddress.ip_address(ip_text)
             if ip_obj.packed not in seen_ips:
@@ -5290,7 +5435,7 @@ def _generate_self_signed_ecdsa_pem(lan_ip: str, valid_days: int = 365):
     ext_basic_constraints = _der_seq(
         _der_oid("2.5.29.19"),
         _der_bool(True),
-        _der_octet_string(_der_seq()),  # cA = FALSE (leaf server cert)
+        _der_octet_string(_der_seq()),  # cA = FALSE
     )
     ext_key_usage = _der_seq(
         _der_oid("2.5.29.15"),
@@ -5301,58 +5446,228 @@ def _generate_self_signed_ecdsa_pem(lan_ip: str, valid_days: int = 365):
         _der_oid("2.5.29.37"),
         _der_octet_string(_der_seq(_der_oid("1.3.6.1.5.5.7.3.1"))),  # id-kp-serverAuth
     )
+    ext_ski = _der_seq(
+        _der_oid("2.5.29.14"),
+        _der_octet_string(_der_octet_string(leaf_ski)),
+    )
+    ext_aki = _der_seq(
+        _der_oid("2.5.29.35"),
+        _der_octet_string(_der_seq(_der_implicit_prim(0, ca_ski))),
+    )
     ext_san = _der_seq(
         _der_oid("2.5.29.17"),
         _der_octet_string(_der_seq(*san_entries)),
     )
-    extensions_der = _der_explicit(3, _der_seq(ext_basic_constraints, ext_key_usage, ext_eku, ext_san))
+    extensions_der = _der_explicit(3, _der_seq(ext_basic_constraints, ext_key_usage, ext_eku, ext_ski, ext_aki, ext_san))
 
     tbs_der = _der_seq(
-        _der_explicit(0, _der_int(2)),  # X.509 v3
+        _der_explicit(0, _der_int(2)),
         _der_int(serial),
         sig_alg,
-        name_der,
+        ca_name_der,
         validity_der,
-        name_der,
-        spki_der,
+        leaf_subject_der,
+        leaf_spki_der,
         extensions_der,
     )
+    sig_der = _ecdsa_sign_der(ca_d, tbs_der)
+    leaf_cert_der = _der_seq(tbs_der, sig_alg, _der_bit_string(sig_der))
+    return _pem_encode("CERTIFICATE", leaf_cert_der), _pem_encode("PRIVATE KEY", leaf_pkcs8_der)
 
-    # ECDSA-SHA256 signature over TBSCertificate
-    z = int.from_bytes(hashlib.sha256(tbs_der).digest(), "big")
-    while True:
-        k = secrets.randbelow(_P256_N - 1) + 1
-        rx, _ = _p256_mul(k, (_P256_GX, _P256_GY))
-        r = rx % _P256_N
-        if r == 0:
-            continue
-        s = (pow(k, -1, _P256_N) * (z + r * d)) % _P256_N
-        if s == 0:
-            continue
-        if s > _P256_N // 2:
-            s = _P256_N - s
-        break
 
-    sig_der = _der_seq(_der_int(r), _der_int(s))
-    cert_der = _der_seq(tbs_der, sig_alg, _der_bit_string(sig_der))
+def _generate_self_signed_ecdsa_pem(lan_ip: str, valid_days: int = 365):
+    """Generates a CA-signed leaf cert + key using an ephemeral Root CA (convenience wrapper)."""
+    ca_cert_pem, _, ca_d, ca_name_der, ca_ski = _generate_root_ca_ecdsa_pem(valid_days=3650)
+    leaf_pem, key_pem = _generate_ca_signed_leaf_ecdsa_pem(get_all_local_ips(lan_ip), ca_d, ca_name_der, ca_ski, valid_days=valid_days)
+    return leaf_pem + ca_cert_pem, key_pem
 
-    return _pem_encode("CERTIFICATE", cert_der), _pem_encode("PRIVATE KEY", pkcs8_der)
+
+def _load_or_create_root_ca():
+    """Loads the persistent NetPyS Local Root CA from Main/ or creates a new one if missing/corrupt."""
+    if os.path.isfile(CA_CERT_PATH) and os.path.isfile(CA_KEY_PATH):
+        try:
+            with open(CA_CERT_PATH, "rb") as cf:
+                ca_cert_pem = cf.read()
+            with open(CA_KEY_PATH, "rb") as kf:
+                ca_key_pem = kf.read()
+            ca_meta = {}
+            if os.path.isfile(CERT_META_PATH):
+                with open(CERT_META_PATH, "r", encoding="utf-8") as mf:
+                    ca_meta = json.load(mf)
+            ca_d_hex = ca_meta.get("ca_d_hex")
+            ca_ski_hex = ca_meta.get("ca_ski_hex")
+            if ca_d_hex and ca_ski_hex and b"BEGIN CERTIFICATE" in ca_cert_pem and b"BEGIN PRIVATE KEY" in ca_key_pem:
+                ca_d = int(ca_d_hex, 16)
+                ca_ski = bytes.fromhex(ca_ski_hex)
+                ca_name_der = _der_seq(
+                    _der_set(_der_seq(_der_oid("2.5.4.10"), _der_utf8("NetPyS Local LAN"))),
+                    _der_set(_der_seq(_der_oid("2.5.4.3"), _der_utf8("NetPyS Local Root CA"))),
+                )
+                ca_fp = hashlib.sha256(ca_cert_pem).hexdigest()[:16]
+                return ca_cert_pem, ca_key_pem, ca_d, ca_name_der, ca_ski, ca_fp, False
+        except Exception:
+            pass
+
+    ca_cert_pem, ca_key_pem, ca_d, ca_name_der, ca_ski = _generate_root_ca_ecdsa_pem(valid_days=3650)
+    with open(CA_KEY_PATH, "wb") as kf:
+        kf.write(ca_key_pem)
+    try:
+        os.chmod(CA_KEY_PATH, 0o600)
+    except OSError:
+        pass
+    with open(CA_CERT_PATH, "wb") as cf:
+        cf.write(ca_cert_pem)
+    ca_fp = hashlib.sha256(ca_cert_pem).hexdigest()[:16]
+    return ca_cert_pem, ca_key_pem, ca_d, ca_name_der, ca_ski, ca_fp, True
+
+
+def _build_ios_mobileconfig(ca_cert_pem: bytes) -> bytes:
+    """Builds an iPadOS/iOS .mobileconfig profile containing the NetPyS Local Root CA."""
+    der_bytes = _pem_to_der(ca_cert_pem)
+    b64_der = base64.b64encode(der_bytes).decode("ascii")
+    fp = hashlib.sha256(der_bytes).hexdigest()
+    root_uuid = f"{fp[0:8]}-{fp[8:12]}-4{fp[13:16]}-a{fp[17:20]}-{fp[20:32]}".upper()
+    cert_uuid = f"{fp[32:40]}-{fp[40:44]}-4{fp[45:48]}-b{fp[49:52]}-{fp[52:64]}".upper()
+    xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>PayloadCertificateFileName</key>
+      <string>netpys-ca.cer</string>
+      <key>PayloadContent</key>
+      <data>{b64_der}</data>
+      <key>PayloadDescription</key>
+      <string>Trusts local Wi-Fi HTTPS certificates issued by NetPyS on this device.</string>
+      <key>PayloadDisplayName</key>
+      <string>NetPyS Local Root CA</string>
+      <key>PayloadIdentifier</key>
+      <string>local.netpys.ca.cert.{fp[:12]}</string>
+      <key>PayloadType</key>
+      <string>com.apple.security.root</string>
+      <key>PayloadUUID</key>
+      <string>{cert_uuid}</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+    </dict>
+  </array>
+  <key>PayloadDescription</key>
+  <string>Installs the local NetPyS Root CA so Safari and Chrome open HTTPS without warnings.</string>
+  <key>PayloadDisplayName</key>
+  <string>NetPyS Local HTTPS Trust</string>
+  <key>PayloadIdentifier</key>
+  <string>local.netpys.ca.profile.{fp[:12]}</string>
+  <key>PayloadOrganization</key>
+  <string>NetPyS Local LAN</string>
+  <key>PayloadRemovalDisallowed</key>
+  <false/>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>{root_uuid}</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>
+"""
+    return xml.encode("utf-8")
+
+
+def _build_trust_http_response(req_path: str, host_header: str):
+    """Builds HTTP (status, headers, body) for /trust and CA download endpoints (safe over both HTTP and HTTPS)."""
+    clean_path = (req_path or "/").split("?", 1)[0]
+    try:
+        ca_cert_pem, _, _, _, _, ca_fp, _ = _load_or_create_root_ca()
+    except Exception:
+        ca_cert_pem = b""
+        ca_fp = ""
+
+    if clean_path in ("/netpys-ca.crt", "/localcord-ca.crt", "/api/tls-ca.crt"):
+        if not ca_cert_pem:
+            return 404, [("Content-Type", "text/plain")], b"Root CA not initialized"
+        return 200, [
+            ("Content-Type", "application/x-x509-ca-cert"),
+            ("Content-Disposition", 'attachment; filename="netpys-ca.crt"'),
+            ("Cache-Control", "no-store"),
+        ], ca_cert_pem
+
+    if clean_path in ("/netpys-ca.mobileconfig", "/localcord-ca.mobileconfig", "/api/tls-ca.mobileconfig"):
+        if not ca_cert_pem:
+            return 404, [("Content-Type", "text/plain")], b"Root CA not initialized"
+        mc = _build_ios_mobileconfig(ca_cert_pem)
+        return 200, [
+            ("Content-Type", "application/x-apple-aspen-config"),
+            ("Content-Disposition", 'attachment; filename="netpys-ca.mobileconfig"'),
+            ("Cache-Control", "no-store"),
+        ], mc
+
+    safe_host = html.escape(host_header or f"{get_lan_ip()}:{PORT}") if "html" in globals() else (host_header or f"{get_lan_ip()}:{PORT}")
+    https_url = f"https://{safe_host}/"
+    page = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>NetPyS HTTPS Trust Setup</title>
+  <style>
+    body{{margin:0;background:#111318;color:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px 16px;line-height:1.5;}}
+    .card{{max-width:620px;margin:0 auto;background:#1a1d24;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:24px;box-shadow:0 18px 40px rgba(0,0,0,.45);}}
+    h1{{margin:0 0 8px;font-size:21px;}}
+    p{{margin:0 0 16px;color:#b5bac1;font-size:14px;}}
+    .btns{{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px;}}
+    a.btn{{display:inline-flex;align-items:center;gap:8px;padding:10px 15px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;background:#5865f2;color:#fff;}}
+    a.btn.sec{{background:#2b2f3a;color:#e5e7eb;border:1px solid rgba(255,255,255,.12);}}
+    a.btn.ok{{background:#23a55a;color:#fff;}}
+    .os{{background:#14171d;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:13px 15px;margin-bottom:10px;font-size:13.5px;}}
+    .os strong{{display:block;color:#fff;margin-bottom:4px;}}
+    code{{background:#232732;padding:2px 6px;border-radius:5px;font-size:12.5px;}}
+    .fp{{font-size:12px;color:#8e9297;margin-top:12px;}}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Remove Chrome &amp; Safari HTTPS Warning</h1>
+    <p>Install this local Root CA once on your device so <code>{https_url}</code> opens with a clean HTTPS padlock and voice/video calls enabled.</p>
+    <div class="btns">
+      <a class="btn" href="/netpys-ca.crt" download="netpys-ca.crt">Download CA Cert (.crt)</a>
+      <a class="btn sec" href="/netpys-ca.mobileconfig">iPad / iPhone Profile (.mobileconfig)</a>
+      <a class="btn ok" href="{https_url}">Open NetPyS HTTPS</a>
+    </div>
+    <div class="os"><strong>iPad / iPhone (Chrome &amp; Safari)</strong>Tap <b>iPad / iPhone Profile</b> → Allow → Settings → <b>Profile Downloaded</b> → Install → then Settings → General → About → <b>Certificate Trust Settings</b> → turn ON <b>NetPyS Local Root CA</b>.</div>
+    <div class="os"><strong>Windows (Chrome / Edge)</strong>Open <code>netpys-ca.crt</code> → <b>Install Certificate</b> → <b>Trusted Root Certification Authorities</b> → restart Chrome.</div>
+    <div class="os"><strong>macOS (Chrome / Safari)</strong>Open <code>netpys-ca.crt</code> in Keychain Access → double-click <b>NetPyS Local Root CA</b> → Trust → <b>Always Trust</b>.</div>
+    <div class="os"><strong>Android (Chrome)</strong>Download <code>netpys-ca.crt</code> → Settings → Security → Encryption &amp; credentials → <b>Install a certificate → CA certificate</b>.</div>
+    <div class="fp">Local CA ID: <code>{ca_fp or "pending"}</code></div>
+  </div>
+</body>
+</html>"""
+    return 200, [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store")], page.encode("utf-8")
 
 
 def _ensure_local_tls_context(lan_ip: str):
-    """Returns a ready ssl.SSLContext using a cached or freshly generated pure-Python TLS cert (no openssl CLI needed)."""
-    cert_path = CERT_PATH
-    key_path = TLS_KEY_PATH
+    """Returns a ready ssl.SSLContext backed by the persistent NetPyS Root CA + full-chain leaf cert."""
+    local_ips = get_all_local_ips(lan_ip)
+    try:
+        ca_cert_pem, _, ca_d, ca_name_der, ca_ski, ca_fp, ca_created = _load_or_create_root_ca()
+    except Exception:
+        return None
 
-    need_regen = not (os.path.isfile(cert_path) and os.path.isfile(key_path))
-    if not need_regen:
+    need_leaf_regen = ca_created or not (os.path.isfile(CERT_PATH) and os.path.isfile(TLS_KEY_PATH))
+    if not need_leaf_regen:
         try:
             with open(CERT_META_PATH, "r", encoding="utf-8") as mf:
                 meta = json.load(mf)
-            if meta.get("lan_ip") != lan_ip or (time.time() - float(meta.get("created_at", 0))) > (300 * 86400):
-                need_regen = True
+            cached_ips = set(meta.get("local_ips") or [])
+            if (
+                meta.get("ca_fp") != ca_fp
+                or not set(local_ips).issubset(cached_ips)
+                or (time.time() - float(meta.get("created_at", 0))) > (300 * 86400)
+            ):
+                need_leaf_regen = True
         except Exception:
-            need_regen = True
+            need_leaf_regen = True
 
     def _build_ctx():
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -5361,53 +5676,37 @@ def _ensure_local_tls_context(lan_ip: str):
                 ctx.minimum_version = ssl.TLSVersion.TLSv1_2
             except Exception:
                 pass
-        ctx.load_cert_chain(certfile=cert_path, keyfile=key_path)
+        ctx.load_cert_chain(certfile=CERT_PATH, keyfile=TLS_KEY_PATH)
         return ctx
 
-    if not need_regen:
+    if not need_leaf_regen:
         try:
             return _build_ctx()
         except Exception:
-            need_regen = True
+            need_leaf_regen = True
 
-    # Primary path: 100% pure-Python stdlib ECDSA P-256 cert (works on iPadOS Python CodePad Free!)
     try:
-        cert_pem, key_pem = _generate_self_signed_ecdsa_pem(lan_ip, valid_days=365)
-        with open(key_path, "wb") as kf:
-            kf.write(key_pem)
+        leaf_pem, leaf_key_pem = _generate_ca_signed_leaf_ecdsa_pem(local_ips, ca_d, ca_name_der, ca_ski, valid_days=390)
+        with open(TLS_KEY_PATH, "wb") as kf:
+            kf.write(leaf_key_pem)
         try:
-            os.chmod(key_path, 0o600)
+            os.chmod(TLS_KEY_PATH, 0o600)
         except OSError:
             pass
-        with open(cert_path, "wb") as cf:
-            cf.write(cert_pem)
+        # Full chain (leaf + Root CA) so browsers always receive the issuer cert during TLS handshake
+        with open(CERT_PATH, "wb") as cf:
+            cf.write(leaf_pem + ca_cert_pem)
         try:
             with open(CERT_META_PATH, "w", encoding="utf-8") as mf:
-                json.dump({"lan_ip": lan_ip, "created_at": time.time(), "alg": "ecdsa-p256"}, mf)
-        except OSError:
-            pass
-        return _build_ctx()
-    except Exception:
-        pass
-
-    # Fallback path: openssl CLI if available on desktop/Linux systems
-    try:
-        subprocess.run(
-            [
-                "openssl", "req", "-x509", "-newkey", "rsa:2048",
-                "-keyout", key_path, "-out", cert_path,
-                "-days", "365", "-nodes",
-                "-subj", f"/CN={lan_ip}",
-                "-addext", f"subjectAltName=IP:{lan_ip},IP:127.0.0.1,DNS:localhost",
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=True,
-            timeout=8,
-        )
-        try:
-            with open(CERT_META_PATH, "w", encoding="utf-8") as mf:
-                json.dump({"lan_ip": lan_ip, "created_at": time.time(), "alg": "rsa-2048"}, mf)
+                json.dump({
+                    "lan_ip": lan_ip,
+                    "local_ips": local_ips,
+                    "ca_fp": ca_fp,
+                    "ca_d_hex": format(ca_d, "x"),
+                    "ca_ski_hex": ca_ski.hex(),
+                    "created_at": time.time(),
+                    "alg": "ecdsa-p256-ca",
+                }, mf)
         except OSError:
             pass
         return _build_ctx()
@@ -5422,7 +5721,7 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     lan_ip = "127.0.0.1"
 
     def _redirect_plain_http_to_https(self, raw_sock):
-        """If a browser opens http:// on the HTTPS port, reply with a 307 redirect to https://."""
+        """Redirects any accidental http:// request on port 8080 straight to https:// without serving HTTP content."""
         try:
             raw_sock.settimeout(3.0)
             req_bytes = raw_sock.recv(4096)
@@ -5432,7 +5731,7 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
             lines = header_text.split("\r\n")
             req_line = lines[0] if lines else ""
             parts = req_line.split(" ")
-            path = parts[1] if len(parts) >= 2 and parts[1].startswith("/") else "/"
+            raw_path = parts[1] if len(parts) >= 2 and parts[1].startswith("/") else "/"
             host = f"{self.lan_ip}:{PORT}"
             for line in lines[1:]:
                 if line.lower().startswith("host:"):
@@ -5440,8 +5739,8 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
                     if cand:
                         host = cand
                     break
-            target = f"https://{host}{path}"
-            body = f"Redirecting to {target}\n".encode("utf-8")
+            target = f"https://{host}{raw_path}"
+            body = f"HTTPS Required: {target}\n".encode("utf-8")
             resp = (
                 "HTTP/1.1 307 Temporary Redirect\r\n"
                 f"Location: {target}\r\n"
@@ -5455,7 +5754,8 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
     def process_request_thread(self, request, client_address):
         if self.ssl_context is None:
-            return super().process_request_thread(request, client_address)
+            self.shutdown_request(request)
+            return
 
         tls_sock = None
         try:
@@ -5470,7 +5770,8 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
                 self.shutdown_request(request)
                 return
 
-            # TLS ClientHello records always begin with content type 0x16 (Handshake)
+            # Enforce HTTPS-only: never serve app/API routes over plain HTTP.
+            # Any non-TLS connection (first byte != 0x16) gets redirected to https://.
             if first_byte != b"\x16":
                 self._redirect_plain_http_to_https(request)
                 self.shutdown_request(request)
@@ -5486,7 +5787,7 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def _try_enable_local_tls(httpd, lan_ip: str) -> bool:
-    """Enables local HTTPS using a pure-Python self-signed TLS certificate so LAN browsers allow mic/camera."""
+    """Enables local HTTPS using the persistent NetPyS Root CA + CA-signed leaf certificate."""
     ctx = _ensure_local_tls_context(lan_ip)
     if ctx is None:
         return False
@@ -5498,17 +5799,12 @@ def _try_enable_local_tls(httpd, lan_ip: str) -> bool:
 def run():
     lan_ip = get_lan_ip()
     httpd = ThreadingHTTPServer(("0.0.0.0", PORT), LocalcordHandler)
-    use_https = os.environ.get("LOCALCORD_DISABLE_TLS", "0") != "1" and _try_enable_local_tls(httpd, lan_ip)
-    scheme = "https" if use_https else "http"
+    if not _try_enable_local_tls(httpd, lan_ip):
+        raise RuntimeError("Could not initialize TLS certificate for HTTPS-only mode.")
     print("=" * 64)
-    print("  Localcord — Offline LAN Server Ready")
-    print(f"  Local URL:   {scheme}://127.0.0.1:{PORT}")
-    print(f"  Wi-Fi LAN:   {scheme}://{lan_ip}:{PORT}")
-    if use_https:
-        print("  HTTPS TLS:   Enabled (Voice & Video calls ready)")
-        print("  First visit: Tap 'Show Details' -> 'Visit this website'")
-    else:
-        print("  HTTPS TLS:   Disabled (plain HTTP fallback)")
+    print("  Localcord — Offline LAN Server Ready (HTTPS Only)")
+    print(f"  Local URL:   https://127.0.0.1:{PORT}")
+    print(f"  Wi-Fi LAN:   https://{lan_ip}:{PORT}")
     print("  Files:       Unlimited Size · Low-CPU SHAKE-256 Encrypted")
     print(f"  Base Dir:    {BASE_DIR}")
     print(f"  Main Folder: {MAIN_DIR}")

@@ -60,8 +60,28 @@
   --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --chat-font-size: 15px;
 
-  --ease-out: cubic-bezier(0.05, 0.7, 0.1, 1);
-  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Google Material Design 3 (M3) Official Motion Easing & Duration Tokens */
+  --md-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --md-ease-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --md-ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --md-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-ease-standard-decelerate: cubic-bezier(0, 0, 0, 1);
+  --md-ease-standard-accelerate: cubic-bezier(0.3, 0, 1, 1);
+  --md-ease-expressive: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --md-dur-short1: 50ms;
+  --md-dur-short2: 100ms;
+  --md-dur-short3: 150ms;
+  --md-dur-short4: 200ms;
+  --md-dur-medium1: 250ms;
+  --md-dur-medium2: 300ms;
+  --md-dur-medium3: 350ms;
+  --md-dur-medium4: 400ms;
+  --md-dur-long1: 450ms;
+  --md-dur-long2: 500ms;
+
+  --ease-out: var(--md-ease-emphasized-decelerate);
+  --ease-spring: var(--md-ease-emphasized);
   --dur-micro: 240ms;
   --dur-switch: 300ms;
   --dur-enter: 380ms;
@@ -533,16 +553,30 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 .auth-brand-icon {
+  position: relative;
+  overflow: hidden;
   width: 56px;
   height: 56px;
   margin: 0 auto 14px;
+  padding: 0;
+  border: none;
   border-radius: 16px;
   background: var(--accent);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
   box-shadow: 0 8px 20px rgba(88, 101, 242, 0.35);
+  transition: transform 180ms var(--md-ease-expressive), box-shadow 200ms var(--md-ease-standard);
+}
+
+.auth-brand-icon:active {
+  transform: scale(0.92);
 }
 
 .auth-brand h1 {
@@ -2466,7 +2500,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   flex-direction: column;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 9px;
+  border-radius: 18px;
   overflow: hidden;
 }
 
@@ -2498,9 +2532,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
-  background: rgba(0, 0, 0, 0.14);
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--bg-elevated);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -2516,11 +2550,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   padding: 12px 14px;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: 18px;
 }
 
 .msg-att-card-icon {
-  color: var(--accent);
+  color: var(--md-primary, var(--accent));
   flex-shrink: 0;
 }
 
@@ -2543,26 +2577,70 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   color: var(--text-muted);
 }
 
+/* Material UI Contained / Filled Pill Download Button */
 .msg-att-dl-btn {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: 6px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 15px 0 12px;
+  border-radius: 999px;
+  background: var(--md-primary, var(--accent));
+  border: none;
+  color: var(--md-on-primary, #ffffff);
   text-decoration: none;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
+  letter-spacing: 0.015em;
+  line-height: 1;
   flex-shrink: 0;
-  transition: background 0.12s, border-color 0.12s;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.24), 0 1px 2px rgba(0, 0, 0, 0.16);
+  transition: transform 180ms var(--ease-spring), box-shadow 180ms ease, filter 160ms ease, background-color 160ms ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.msg-att-dl-btn:hover {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
+.msg-att-dl-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.msg-att-dl-btn svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+@media (hover: hover) {
+  .msg-att-dl-btn:hover {
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3), 0 2px 4px rgba(0, 0, 0, 0.18);
+    transform: translateY(-1px);
+  }
+
+  .msg-att-dl-btn:hover::before {
+    opacity: 0.09;
+  }
+}
+
+.msg-att-dl-btn:focus-visible {
+  outline: 2px solid var(--md-primary, var(--accent));
+  outline-offset: 2px;
+}
+
+.msg-att-dl-btn:active {
+  transform: scale(0.96);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.msg-att-dl-btn:active::before {
+  opacity: 0.16;
 }
 
 /* Interactive Reaction Buttons */
@@ -10790,28 +10868,39 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   color: #15803d;
 }
 
-/* Inline Message Read Receipt Ticks (WhatsApp ✓ / ✓✓) */
+/* Material UI Tonal Read Receipt Badges (Done / DoneAll) */
 .msg-receipt {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  border: none;
-  background: transparent;
-  padding: 1px 4px;
-  margin-left: 4px;
-  border-radius: 6px;
+  height: 20px;
+  min-width: 24px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-hover);
+  padding: 0 6px;
+  margin-left: 6px;
+  border-radius: 999px;
   vertical-align: middle;
   cursor: pointer;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
-  transition: color 160ms ease, background-color 160ms ease;
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, transform 160ms var(--ease-spring);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .msg-receipt:hover {
-  background: var(--bg-hover);
+  background: var(--bg-hover-strong);
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.msg-receipt:active {
+  transform: scale(0.93);
 }
 
 .msg-receipt svg {
@@ -10821,55 +10910,87 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 .msg-receipt.is-seen {
-  color: #53bdeb;
+  background: var(--md-primary-container, rgba(103, 80, 164, 0.2));
+  border-color: var(--md-outline, rgba(208, 188, 255, 0.3));
+  color: var(--md-on-primary-container, var(--md-primary, var(--accent)));
+}
+
+.msg-receipt.is-seen:hover {
+  background: var(--md-primary, var(--accent));
+  border-color: var(--md-primary, var(--accent));
+  color: var(--md-on-primary, #ffffff);
 }
 
 [data-theme="light"] .msg-receipt.is-seen {
-  color: #0284c7;
+  background: var(--md-primary-container, rgba(88, 101, 242, 0.14));
+  border-color: var(--md-outline, rgba(88, 101, 242, 0.3));
+  color: var(--md-on-primary-container, #3730a3);
+}
+
+[data-theme="light"] .msg-receipt.is-seen:hover {
+  background: var(--md-primary, var(--accent));
+  border-color: var(--md-primary, var(--accent));
+  color: var(--md-on-primary, #ffffff);
 }
 
 .msg-receipt.is-grouped-receipt {
   margin-left: 6px;
-  opacity: 0.88;
+  opacity: 0.92;
 }
 
-/* Footer Seen-By Row under Messages (DM "Seen ..." & Server "Seen by ...") */
+/* Material UI Tonal Seen-By Chip Row under Messages */
 .msg-seen-by-row {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-top: 5px;
-  padding: 3px 8px 3px 6px;
+  margin-top: 6px;
+  padding: 3px 10px 3px 5px;
   border-radius: 999px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
   max-width: 100%;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms var(--ease-spring);
 }
 
 .msg-seen-by-row:hover {
-  background: var(--bg-hover);
-  border-color: var(--border-subtle);
-  color: var(--text-secondary);
+  background: var(--md-secondary-container, var(--bg-hover-strong));
+  border-color: var(--md-outline, var(--border-strong));
+  color: var(--md-on-secondary-container, var(--text-primary));
+}
+
+.msg-seen-by-row:active {
+  transform: scale(0.98);
 }
 
 .msg-seen-by-row.is-dm-seen {
-  padding-left: 4px;
+  padding-left: 5px;
 }
 
 .msg-seen-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
-  color: #53bdeb;
+  justify-content: center;
+  background: var(--md-primary-container, rgba(103, 80, 164, 0.2));
+  color: var(--md-on-primary-container, var(--md-primary, var(--accent)));
+  flex-shrink: 0;
+}
+
+.msg-seen-check svg {
+  width: 13px;
+  height: 13px;
   flex-shrink: 0;
 }
 
 [data-theme="light"] .msg-seen-check {
-  color: #0284c7;
+  background: var(--md-primary-container, rgba(88, 101, 242, 0.14));
+  color: var(--md-on-primary-container, #3730a3);
 }
 
 .msg-seen-avatars {
@@ -10910,7 +11031,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   white-space: nowrap;
 }
 
-/* Message Info / Seen By Modal */
+/* Message Info / Seen By Modal (Material UI Surface & Tonal Badges) */
 .seen-by-modal {
   max-width: 420px;
 }
@@ -10943,21 +11064,21 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  background: rgba(83, 189, 235, 0.14);
-  border: 1px solid rgba(83, 189, 235, 0.3);
-  color: #53bdeb;
+  background: var(--md-primary-container, rgba(103, 80, 164, 0.22));
+  border: 1px solid var(--md-outline, rgba(208, 188, 255, 0.28));
+  color: var(--md-on-primary-container, var(--md-primary, var(--accent)));
 }
 
 [data-theme="light"] .seen-by-head-icon {
-  background: rgba(2, 132, 199, 0.1);
-  border-color: rgba(2, 132, 199, 0.25);
-  color: #0284c7;
+  background: var(--md-primary-container, rgba(88, 101, 242, 0.14));
+  border-color: var(--md-outline, rgba(88, 101, 242, 0.25));
+  color: var(--md-on-primary-container, #3730a3);
 }
 
 .seen-by-msg-preview {
   background: var(--bg-rail);
   border: 1px solid var(--border-subtle);
-  border-radius: 14px;
+  border-radius: 16px;
   padding: 10px 12px;
   margin-bottom: 14px;
   font-size: 13px;
@@ -11002,11 +11123,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 .seen-by-section-label.is-read svg {
-  color: #53bdeb;
+  color: var(--md-primary, var(--accent));
 }
 
 [data-theme="light"] .seen-by-section-label.is-read svg {
-  color: #0284c7;
+  color: var(--md-primary, var(--accent));
 }
 
 .seen-by-user-row {
@@ -11014,7 +11135,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
 }
@@ -11052,11 +11173,478 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 .seen-by-user-time.is-read svg {
-  color: #53bdeb;
+  color: var(--md-primary, var(--accent));
 }
 
 [data-theme="light"] .seen-by-user-time.is-read svg {
-  color: #0284c7;
+  color: var(--md-primary, var(--accent));
+}
+
+/* ==========================================================================
+   GOOGLE MATERIAL UI (M3) MOTION, TOUCH RIPPLE & SHARED-AXIS ANIMATION SYSTEM
+   ========================================================================== */
+
+/* 1. Material UI <TouchRipple> Engine (.m3-ripple-surface & .m3-ripple-wave) */
+.m3-ripple-host {
+  position: relative;
+}
+
+.m3-ripple-surface {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.m3-ripple-wave {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.18;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.06);
+  will-change: transform, opacity;
+  animation: m3RippleExpand 420ms var(--md-ease-emphasized-decelerate) forwards;
+  transition: opacity 320ms var(--md-ease-standard);
+}
+
+.btn-primary .m3-ripple-wave,
+.btn-danger .m3-ripple-wave,
+.btn-green .m3-ripple-wave,
+.msg-att-dl-btn .m3-ripple-wave,
+.composer-send-btn .m3-ripple-wave,
+.toast-action-btn .m3-ripple-wave,
+.channel-row.active .m3-ripple-wave,
+.dm-row.active .m3-ripple-wave,
+.guild-btn.active .m3-ripple-wave,
+.friends-tab.active .m3-ripple-wave,
+.settings-tab.active .m3-ripple-wave,
+.modal-tab.active .m3-ripple-wave,
+.full-prof-tab.active .m3-ripple-wave,
+.expr-tab-btn.active .m3-ripple-wave,
+.uts-qs-tile.active .m3-ripple-wave {
+  opacity: 0.24;
+}
+
+.m3-ripple-wave.is-fading {
+  opacity: 0 !important;
+}
+
+@keyframes m3RippleExpand {
+  from {
+    transform: translate(-50%, -50%) scale(0.06);
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+/* 2. Material 3 Dialog Container Transform & Scrim Motion */
+.modal-backdrop {
+  animation: m3ScrimIn var(--md-dur-medium2) var(--md-ease-emphasized-decelerate) both;
+}
+
+.modal-backdrop.is-closing {
+  animation: m3ScrimOut var(--md-dur-short4) var(--md-ease-emphasized-accelerate) forwards;
+}
+
+.modal-card,
+.full-profile-card,
+.lightbox-frame {
+  transform-origin: center center;
+  will-change: transform, opacity;
+  animation: m3DialogEnter var(--md-dur-medium4) var(--md-ease-emphasized-decelerate) both;
+}
+
+.modal-backdrop.is-closing .modal-card,
+.modal-backdrop.is-closing .full-profile-card,
+.modal-backdrop.is-closing .lightbox-frame {
+  animation: m3DialogExit 220ms var(--md-ease-emphasized-accelerate) forwards;
+}
+
+@keyframes m3ScrimIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes m3ScrimOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes m3DialogEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.91);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes m3DialogExit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.94);
+  }
+}
+
+/* 3. Material 3 Floating Menus, Popout Cards, Pickers & Quick Settings Sheet (Enter + Exit) */
+.server-dropdown {
+  transform-origin: top center;
+  will-change: transform, opacity;
+  animation: m3MenuDownIn var(--md-dur-medium2) var(--md-ease-emphasized-decelerate) both;
+}
+
+.server-dropdown.is-closing {
+  pointer-events: none;
+  animation: m3MenuDownOut 185ms var(--md-ease-emphasized-accelerate) forwards;
+}
+
+.user-popout {
+  transform-origin: top left;
+  will-change: transform, opacity;
+  animation: m3PopoutIn var(--md-dur-medium3) var(--md-ease-emphasized-decelerate) both;
+}
+
+.user-popout.is-closing {
+  pointer-events: none;
+  animation: m3PopoutOut 185ms var(--md-ease-emphasized-accelerate) forwards;
+}
+
+.emoji-picker,
+.expression-picker,
+.emoji-autocomplete,
+.slash-palette {
+  transform-origin: bottom right;
+  will-change: transform, opacity;
+  animation: m3MenuUpIn var(--md-dur-medium3) var(--md-ease-emphasized-decelerate) both;
+}
+
+.emoji-picker.is-closing,
+.expression-picker.is-closing,
+.emoji-autocomplete.is-closing,
+.slash-palette.is-closing {
+  pointer-events: none;
+  animation: m3MenuUpOut 185ms var(--md-ease-emphasized-accelerate) forwards;
+}
+
+.universal-theme-sheet {
+  animation: utsSheetIn var(--md-dur-medium3) var(--md-ease-emphasized-decelerate) both;
+}
+
+.universal-theme-sheet.is-closing {
+  pointer-events: none;
+  animation: utsSheetOut 200ms var(--md-ease-emphasized-accelerate) forwards;
+}
+
+@keyframes m3MenuDownIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scaleY(0.88) scaleX(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1) scaleX(1);
+  }
+}
+
+@keyframes m3MenuDownOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1) scaleX(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scaleY(0.92) scaleX(0.96);
+  }
+}
+
+@keyframes m3PopoutIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes m3PopoutOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.95);
+  }
+}
+
+@keyframes m3MenuUpIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes m3MenuUpOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.95);
+  }
+}
+
+@keyframes utsSheetOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.94);
+  }
+}
+
+/* 4. Material 3 Shared-Axis Panel, Tab & Workspace Transitions */
+.m3-shared-axis-in {
+  animation: m3SharedAxisY var(--md-dur-medium2) var(--md-ease-emphasized-decelerate) both;
+}
+
+.m3-workspace-enter {
+  animation: m3WorkspaceEnter var(--md-dur-medium4) var(--md-ease-emphasized-decelerate) both;
+}
+
+.stage-transition-in {
+  animation: m3SharedAxisY var(--md-dur-medium2) var(--md-ease-emphasized-decelerate) both;
+}
+
+.sidebar-transition-in {
+  animation: m3SharedAxisXLeft var(--md-dur-medium2) var(--md-ease-emphasized-decelerate) both;
+}
+
+.members-transition-in {
+  animation: m3SharedAxisXRight var(--md-dur-medium2) var(--md-ease-emphasized-decelerate) both;
+}
+
+@keyframes m3SharedAxisY {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes m3SharedAxisXLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes m3SharedAxisXRight {
+  from {
+    opacity: 0;
+    transform: translate3d(12px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes m3WorkspaceEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* 5. Material 3 Staggered List & Card Cascade on Panel Switch */
+.sidebar-transition-in .channel-row,
+.sidebar-transition-in .dm-row,
+.members-transition-in .member-row,
+.m3-shared-axis-in .friend-row,
+.stage-transition-in .friend-row,
+.stage-transition-in .discover-card,
+.seen-by-list .seen-by-user-row,
+#channel-files-list .channel-file-row {
+  animation: m3ListCascadeIn var(--md-dur-medium2) var(--md-ease-emphasized-decelerate) both;
+}
+
+.sidebar-transition-in .channel-row:nth-child(2),
+.sidebar-transition-in .dm-row:nth-child(2),
+.members-transition-in .member-row:nth-child(2),
+.m3-shared-axis-in .friend-row:nth-child(2),
+.stage-transition-in .discover-card:nth-child(2),
+.seen-by-list .seen-by-user-row:nth-child(2),
+#channel-files-list .channel-file-row:nth-child(2) {
+  animation-delay: 25ms;
+}
+
+.sidebar-transition-in .channel-row:nth-child(3),
+.sidebar-transition-in .dm-row:nth-child(3),
+.members-transition-in .member-row:nth-child(3),
+.m3-shared-axis-in .friend-row:nth-child(3),
+.stage-transition-in .discover-card:nth-child(3),
+.seen-by-list .seen-by-user-row:nth-child(3),
+#channel-files-list .channel-file-row:nth-child(3) {
+  animation-delay: 50ms;
+}
+
+.sidebar-transition-in .channel-row:nth-child(4),
+.sidebar-transition-in .dm-row:nth-child(4),
+.members-transition-in .member-row:nth-child(4),
+.m3-shared-axis-in .friend-row:nth-child(4),
+.stage-transition-in .discover-card:nth-child(4),
+.seen-by-list .seen-by-user-row:nth-child(4),
+#channel-files-list .channel-file-row:nth-child(4) {
+  animation-delay: 75ms;
+}
+
+.sidebar-transition-in .channel-row:nth-child(5),
+.sidebar-transition-in .dm-row:nth-child(5),
+.members-transition-in .member-row:nth-child(5),
+.m3-shared-axis-in .friend-row:nth-child(5),
+.stage-transition-in .discover-card:nth-child(5),
+.seen-by-list .seen-by-user-row:nth-child(5),
+#channel-files-list .channel-file-row:nth-child(5) {
+  animation-delay: 100ms;
+}
+
+.sidebar-transition-in .channel-row:nth-child(n + 6),
+.sidebar-transition-in .dm-row:nth-child(n + 6),
+.members-transition-in .member-row:nth-child(n + 6),
+.m3-shared-axis-in .friend-row:nth-child(n + 6),
+.stage-transition-in .discover-card:nth-child(n + 6),
+.seen-by-list .seen-by-user-row:nth-child(n + 6),
+#channel-files-list .channel-file-row:nth-child(n + 6) {
+  animation-delay: 125ms;
+}
+
+@keyframes m3ListCascadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* 6. Material 3 Expressive Micro-Physics (Switch Stretch, Chevron Spin, Send Glide, Badge Pop) */
+.toggle-switch:active::after {
+  width: 28px;
+}
+
+.toggle-switch:checked:active::after {
+  width: 28px;
+  transform: translate(14px, -50%);
+}
+
+#sidebar-chevron {
+  transition: transform var(--md-dur-medium2) var(--md-ease-emphasized);
+}
+
+.sidebar-header.menu-open #sidebar-chevron {
+  transform: rotate(180deg);
+}
+
+.composer-send-btn svg {
+  transition: transform var(--md-dur-medium1) var(--md-ease-expressive);
+}
+
+@media (hover: hover) {
+  .composer-send-btn:hover svg {
+    transform: translateX(1.5px) translateY(-1px) scale(1.06);
+  }
+}
+
+.composer-send-btn:active svg {
+  transform: translateX(3px) scale(0.92);
+}
+
+.reaction-btn.reacted,
+.reaction-pill.reacted,
+.msg-receipt.is-seen svg,
+.msg-seen-check svg {
+  animation: m3ExpressivePop 320ms var(--md-ease-expressive) both;
+}
+
+@keyframes m3ExpressivePop {
+  0% {
+    transform: scale(0.75);
+  }
+  70% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.msg-hover-toolbar {
+  transition:
+    opacity var(--md-dur-short4) var(--md-ease-emphasized-decelerate),
+    transform var(--md-dur-short4) var(--md-ease-emphasized-decelerate);
+}
+
+.discover-card,
+.theme-card,
+.density-option {
+  transition:
+    transform var(--md-dur-medium1) var(--md-ease-emphasized),
+    box-shadow var(--md-dur-medium1) var(--md-ease-emphasized),
+    background-color var(--md-dur-short4) var(--md-ease-standard),
+    border-color var(--md-dur-short4) var(--md-ease-standard);
+}
+
+@media (hover: hover) {
+  .discover-card:hover,
+  .theme-card:hover,
+  .density-option:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.2);
+  }
 }
 
 /* Preserve full accessibility for prefers-reduced-motion */
@@ -11068,3 +11656,4 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     transition-duration: 0.01ms !important;
   }
 }
+
